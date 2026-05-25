@@ -1,11 +1,13 @@
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from slurm_api_compat.config import Settings
 from slurm_api_compat.metrics import MetricsRegistry
-from slurm_api_compat.repository import JobCreate, JobRepository
+from slurm_api_compat.repository import JobCreate, JobRepository, create_schema
 
 
 class SubmitRequest(BaseModel):
@@ -45,10 +47,19 @@ class QueryResponse(BaseModel):
 def create_app(
     repository: JobRepository | None = None,
     metrics: MetricsRegistry | None = None,
+    settings: Settings | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="slurm-api-compat")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if app.state.repository is None and app.state.settings.database_url is not None:
+            app.state.repository = JobRepository(app.state.settings.database_url)
+            await create_schema(app.state.repository.engine)
+        yield
+
+    app = FastAPI(title="slurm-api-compat", lifespan=lifespan)
     app.state.repository = repository
     app.state.metrics = metrics or MetricsRegistry()
+    app.state.settings = settings or Settings()
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
@@ -59,10 +70,10 @@ def create_app(
         return app.state.metrics.render_text()
 
     @app.post("/jobs", response_model=SubmitResponse)
-    async def submit_job(request: SubmitRequest) -> SubmitResponse:
+    async def submit_job(request: SubmitRequest) -> SubmitResponse | JSONResponse:
         repo = app.state.repository
         if repo is None:
-            raise RuntimeError("repository is not configured")
+            return error_response("SERVICE_NOT_CONFIGURED", "database is not configured", 503)
 
         existing = await repo.get_by_idempotency_key(request.idempotency_key)
         job = await repo.create_job(

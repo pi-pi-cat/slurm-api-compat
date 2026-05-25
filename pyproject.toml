@@ -11,6 +11,9 @@ dependencies = [
     "uvicorn[standard]>=0.30,<1.0",
 ]
 
+[project.scripts]
+slurm-api-compat-worker = "slurm_api_compat.worker_main:main"
+
 [project.optional-dependencies]
 dev = [
     "httpx>=0.27,<1.0",
