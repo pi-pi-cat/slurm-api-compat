@@ -3,7 +3,7 @@ from enum import StrEnum
 import re
 from typing import Any, Protocol
 
-from slurm_api_compat.command_runner import CommandResult
+from slurm_api_compat.slurm.command_runner import CommandResult
 
 
 class CommandRunnerProtocol(Protocol):

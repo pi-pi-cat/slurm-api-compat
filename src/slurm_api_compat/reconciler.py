@@ -1,8 +1,8 @@
 from datetime import timedelta
 
-from slurm_api_compat.models import utc_now
-from slurm_api_compat.repository import JobRepository
-from slurm_api_compat.worker import CancelWorker
+from slurm_api_compat.persistence.models import utc_now
+from slurm_api_compat.persistence.repository import JobRepository
+from slurm_api_compat.workers import CancelWorker
 
 
 class Reconciler:

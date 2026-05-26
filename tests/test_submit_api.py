@@ -2,26 +2,8 @@ from fastapi.testclient import TestClient
 import pytest
 
 from slurm_api_compat.api import create_app
-from slurm_api_compat.models import JobState
-from slurm_api_compat.repository import JobRepository, create_schema
-
-
-@pytest.fixture
-async def repository() -> JobRepository:
-    repo = JobRepository("sqlite+aiosqlite:///:memory:")
-    await create_schema(repo.engine)
-    return repo
-
-
-@pytest.fixture
-def submit_payload() -> dict[str, object]:
-    return {
-        "jms_job_id": "job-123",
-        "idempotency_key": "stable-submit-key",
-        "script": "#!/bin/bash\necho hello\n",
-        "sbatch_options": {"job_name": "example", "partition": "gpu"},
-        "user": {"name": "alice", "uid": 1001},
-    }
+from slurm_api_compat.domain.states import JobState
+from slurm_api_compat.persistence.repository import JobRepository
 
 
 @pytest.mark.asyncio

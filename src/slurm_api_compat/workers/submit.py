@@ -1,15 +1,14 @@
 import asyncio
+import tempfile
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-import tempfile
 from typing import Protocol
 
+from slurm_api_compat.domain.states import JobState
 from slurm_api_compat.metrics import MetricsRegistry
-from slurm_api_compat.models import JobState
-from slurm_api_compat.repository import JobRepository
-from slurm_api_compat.sbatch import SbatchResult, SbatchStatus
-from slurm_api_compat.scancel import ScancelResult, ScancelStatus
+from slurm_api_compat.persistence.repository import JobRepository
+from slurm_api_compat.slurm.sbatch import SbatchResult, SbatchStatus
 
 
 class SbatchAdapterProtocol(Protocol):
@@ -19,11 +18,6 @@ class SbatchAdapterProtocol(Protocol):
         script_path: str,
         sbatch_options: dict[str, object],
     ) -> SbatchResult:
-        ...
-
-
-class ScancelAdapterProtocol(Protocol):
-    async def cancel(self, slurm_job_id: str) -> ScancelResult:
         ...
 
 
@@ -51,7 +45,10 @@ class SubmitWorker:
         jobs = await self._repository.claim_queued_jobs(limit=limit)
         for job in jobs:
             await self._wait_for_submit_slot()
-            script_path = self._write_script_file(job.compat_job_id, str(job.submit_payload.get("script", "")))
+            script_path = self._write_script_file(
+                job.compat_job_id,
+                str(job.submit_payload.get("script", "")),
+            )
             try:
                 sbatch_options = job.submit_payload.get("sbatch_options", {})
                 result = await self._sbatch_adapter.submit(
@@ -61,29 +58,32 @@ class SubmitWorker:
                 )
             finally:
                 script_path.unlink(missing_ok=True)
-            if self._metrics is not None:
-                self._metrics.increment("sbatch_attempts_total")
-            if result.status == SbatchStatus.SUCCESS and result.slurm_job_id is not None:
-                if self._metrics is not None:
-                    self._metrics.increment("sbatch_success_total")
-                await self._repository.bind_slurm_job(job.compat_job_id, result.slurm_job_id)
-            elif result.status == SbatchStatus.AMBIGUOUS_TIMEOUT:
-                if self._metrics is not None:
-                    self._metrics.increment("sbatch_timeout_total")
-                await self._repository.update_state_with_error(
-                    job.compat_job_id,
-                    JobState.SUBMIT_UNKNOWN,
-                    result.error,
-                )
-            else:
-                if self._metrics is not None:
-                    self._metrics.increment("sbatch_failure_total")
-                await self._repository.update_state_with_error(
-                    job.compat_job_id,
-                    JobState.FAILED_TO_SUBMIT,
-                    result.error,
-                )
+            await self._record_result(job.compat_job_id, result)
         return len(jobs)
+
+    async def _record_result(self, compat_job_id: str, result: SbatchResult) -> None:
+        self._increment("sbatch_attempts_total")
+        if result.status == SbatchStatus.SUCCESS and result.slurm_job_id is not None:
+            self._increment("sbatch_success_total")
+            await self._repository.bind_slurm_job(compat_job_id, result.slurm_job_id)
+        elif result.status == SbatchStatus.AMBIGUOUS_TIMEOUT:
+            self._increment("sbatch_timeout_total")
+            await self._repository.update_state_with_error(
+                compat_job_id,
+                JobState.SUBMIT_UNKNOWN,
+                result.error,
+            )
+        else:
+            self._increment("sbatch_failure_total")
+            await self._repository.update_state_with_error(
+                compat_job_id,
+                JobState.FAILED_TO_SUBMIT,
+                result.error,
+            )
+
+    def _increment(self, metric_name: str) -> None:
+        if self._metrics is not None:
+            self._metrics.increment(metric_name)
 
     async def _wait_for_submit_slot(self) -> None:
         if self._submit_interval_seconds <= 0:
@@ -104,28 +104,3 @@ class SubmitWorker:
         script_path.write_text(script)
         script_path.chmod(0o700)
         return script_path
-
-
-class CancelWorker:
-    def __init__(
-        self,
-        repository: JobRepository,
-        scancel_adapter: ScancelAdapterProtocol,
-    ) -> None:
-        self._repository = repository
-        self._scancel_adapter = scancel_adapter
-
-    async def run_once(self, limit: int = 1) -> int:
-        jobs = await self._repository.find_cancel_requested_jobs(limit=limit)
-        for job in jobs:
-            if job.slurm_job_id is None:
-                continue
-            result = await self._scancel_adapter.cancel(job.slurm_job_id)
-            if result.status == ScancelStatus.SUCCESS:
-                continue
-            await self._repository.update_state_with_error(
-                job.compat_job_id,
-                JobState.CANCEL_REQUESTED,
-                result.error,
-            )
-        return len(jobs)

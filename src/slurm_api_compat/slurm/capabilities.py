@@ -2,7 +2,7 @@ from dataclasses import dataclass
 import re
 from typing import Protocol
 
-from slurm_api_compat.command_runner import CommandResult
+from slurm_api_compat.slurm.command_runner import CommandResult
 
 
 class CommandRunnerProtocol(Protocol):

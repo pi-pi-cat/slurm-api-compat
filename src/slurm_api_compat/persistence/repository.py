@@ -1,16 +1,16 @@
 import asyncio
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import uuid4
-
-from datetime import datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
-from slurm_api_compat.models import Base, Job, JobState, utc_now
+from slurm_api_compat.domain.states import JobState
+from slurm_api_compat.persistence.models import Base, Job, utc_now
 
 
 @dataclass(frozen=True)
@@ -33,15 +33,14 @@ class JobRepository:
         self._claim_lock = asyncio.Lock()
 
     async def create_job(self, job: JobCreate) -> Job:
-        compat_job_id = f"cjob_{uuid4().hex}"
+        row = Job(
+            compat_job_id=f"cjob_{uuid4().hex}",
+            jms_job_id=job.jms_job_id,
+            idempotency_key=job.idempotency_key,
+            state=JobState.SUBMIT_QUEUED,
+            submit_payload=job.submit_payload,
+        )
         async with self._sessionmaker() as session:
-            row = Job(
-                compat_job_id=compat_job_id,
-                jms_job_id=job.jms_job_id,
-                idempotency_key=job.idempotency_key,
-                state=JobState.SUBMIT_QUEUED,
-                submit_payload=job.submit_payload,
-            )
             session.add(row)
             try:
                 await session.commit()
@@ -71,7 +70,7 @@ class JobRepository:
         async with self._claim_lock:
             async with self._sessionmaker() as session:
                 async with session.begin():
-                    stmt = (
+                    result = await session.execute(
                         select(Job)
                         .where(
                             Job.state == JobState.SUBMIT_QUEUED,
@@ -81,7 +80,6 @@ class JobRepository:
                         .limit(limit)
                         .with_for_update(skip_locked=True)
                     )
-                    result = await session.execute(stmt)
                     jobs = list(result.scalars().all())
                     now = utc_now()
                     for job in jobs:
@@ -120,24 +118,15 @@ class JobRepository:
             await session.commit()
             return result.rowcount or 0
 
-    async def force_updated_at_for_test(self, compat_job_id: str, updated_at: datetime) -> None:
-        async with self._sessionmaker() as session:
-            await session.execute(
-                update(Job)
-                .where(Job.compat_job_id == compat_job_id)
-                .values(updated_at=updated_at)
-            )
-            await session.commit()
-
     async def update_state(self, compat_job_id: str, state: JobState) -> Job | None:
         async with self._sessionmaker() as session:
-            await session.execute(
-                update(Job)
-                .where(Job.compat_job_id == compat_job_id)
-                .values(state=state, updated_at=utc_now())
-            )
+            job = await session.get(Job, compat_job_id)
+            if job is None:
+                return None
+            job.state = state
+            job.updated_at = utc_now()
             await session.commit()
-            return await session.get(Job, compat_job_id)
+            return job
 
     async def update_state_with_error(
         self,
@@ -146,13 +135,14 @@ class JobRepository:
         error: str | None,
     ) -> Job | None:
         async with self._sessionmaker() as session:
-            await session.execute(
-                update(Job)
-                .where(Job.compat_job_id == compat_job_id)
-                .values(state=state, last_error=error, updated_at=utc_now())
-            )
+            job = await session.get(Job, compat_job_id)
+            if job is None:
+                return None
+            job.state = state
+            job.last_error = error
+            job.updated_at = utc_now()
             await session.commit()
-            return await session.get(Job, compat_job_id)
+            return job
 
     async def bind_slurm_job(self, compat_job_id: str, slurm_job_id: str) -> Job | None:
         now = utc_now()
@@ -161,11 +151,7 @@ class JobRepository:
             if job is None:
                 return None
             job.slurm_job_id = slurm_job_id
-            job.state = (
-                JobState.CANCEL_REQUESTED
-                if job.cancel_requested
-                else JobState.SUBMITTED
-            )
+            job.state = JobState.CANCEL_REQUESTED if job.cancel_requested else JobState.SUBMITTED
             job.bound_at = now
             job.submitted_at = now
             job.updated_at = now
@@ -174,13 +160,13 @@ class JobRepository:
 
     async def mark_cancel_requested(self, compat_job_id: str) -> Job | None:
         async with self._sessionmaker() as session:
-            await session.execute(
-                update(Job)
-                .where(Job.compat_job_id == compat_job_id)
-                .values(cancel_requested=True, updated_at=utc_now())
-            )
+            job = await session.get(Job, compat_job_id)
+            if job is None:
+                return None
+            job.cancel_requested = True
+            job.updated_at = utc_now()
             await session.commit()
-            return await session.get(Job, compat_job_id)
+            return job
 
     async def cancel_job(self, job_id: str) -> Job | None:
         async with self._sessionmaker() as session:
@@ -193,8 +179,6 @@ class JobRepository:
 
             if job.state == JobState.SUBMIT_QUEUED:
                 job.state = JobState.CANCELLED
-            elif job.state == JobState.SUBMITTING:
-                job.cancel_requested = True
             elif job.state == JobState.SUBMITTED:
                 job.state = JobState.CANCEL_REQUESTED
             job.cancel_requested = True

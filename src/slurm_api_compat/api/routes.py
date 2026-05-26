@@ -1,67 +1,17 @@
-from contextlib import asynccontextmanager
-from typing import Any
-
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, PlainTextResponse
-from pydantic import BaseModel, ConfigDict, Field
 
-from slurm_api_compat.config import Settings
-from slurm_api_compat.metrics import MetricsRegistry
-from slurm_api_compat.repository import JobCreate, JobRepository, create_schema
-
-
-class SubmitRequest(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
-    idempotency_key: str = Field(min_length=1)
-    script: str = Field(min_length=1)
-    jms_job_id: str | None = None
-    sbatch_options: dict[str, Any] = Field(default_factory=dict)
-    user: dict[str, Any] | None = None
+from slurm_api_compat.api.responses import error_response
+from slurm_api_compat.api.schemas import (
+    CancelResponse,
+    QueryResponse,
+    SubmitRequest,
+    SubmitResponse,
+)
+from slurm_api_compat.persistence.repository import JobCreate
 
 
-class SubmitResponse(BaseModel):
-    compat_job_id: str
-    slurm_job_id: str | None
-    state: str
-    accepted: bool
-    idempotent_replay: bool
-
-
-class CancelResponse(BaseModel):
-    compat_job_id: str
-    slurm_job_id: str | None
-    state: str
-    cancel_requested: bool
-
-
-class QueryResponse(BaseModel):
-    compat_job_id: str
-    slurm_job_id: str | None
-    state: str
-    source: str
-    stale: bool
-    last_error: str | None = None
-
-
-def create_app(
-    repository: JobRepository | None = None,
-    metrics: MetricsRegistry | None = None,
-    settings: Settings | None = None,
-) -> FastAPI:
-    @asynccontextmanager
-    async def lifespan(app: FastAPI):
-        if app.state.repository is None and app.state.settings.database_url is not None:
-            app.state.repository = JobRepository(app.state.settings.database_url)
-            if app.state.settings.auto_create_schema:
-                await create_schema(app.state.repository.engine)
-        yield
-
-    app = FastAPI(title="slurm-api-compat", lifespan=lifespan)
-    app.state.repository = repository
-    app.state.metrics = metrics or MetricsRegistry()
-    app.state.settings = settings or Settings()
-
+def register_routes(app: FastAPI) -> None:
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
@@ -129,18 +79,3 @@ def create_app(
             stale=False,
             last_error=job.last_error,
         )
-
-    return app
-
-
-def error_response(code: str, message: str, status_code: int) -> JSONResponse:
-    return JSONResponse(
-        status_code=status_code,
-        content={
-            "error": {
-                "code": code,
-                "message": message,
-                "retryable": False,
-            }
-        },
-    )

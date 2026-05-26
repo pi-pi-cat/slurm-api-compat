@@ -1,32 +1,18 @@
 from fastapi.testclient import TestClient
 import pytest
+from collections.abc import Awaitable, Callable
 
 from slurm_api_compat.api import create_app
-from slurm_api_compat.models import JobState
-from slurm_api_compat.repository import JobCreate, JobRepository, create_schema
-
-
-@pytest.fixture
-async def repository() -> JobRepository:
-    repo = JobRepository("sqlite+aiosqlite:///:memory:")
-    await create_schema(repo.engine)
-    return repo
-
-
-async def create_job(repository: JobRepository) -> str:
-    job = await repository.create_job(
-        JobCreate(
-            idempotency_key="idem-1",
-            jms_job_id="jms-1",
-            submit_payload={"script": "echo hi", "sbatch_options": {}},
-        )
-    )
-    return job.compat_job_id
+from slurm_api_compat.domain.states import JobState
+from slurm_api_compat.persistence.repository import JobRepository
 
 
 @pytest.mark.asyncio
-async def test_cancel_queued_job_marks_cancelled(repository: JobRepository) -> None:
-    compat_job_id = await create_job(repository)
+async def test_cancel_queued_job_marks_cancelled(
+    repository: JobRepository,
+    create_queued_job: Callable[..., Awaitable[str]],
+) -> None:
+    compat_job_id = await create_queued_job()
     client = TestClient(create_app(repository=repository))
 
     response = client.post(f"/jobs/{compat_job_id}/cancel")
@@ -46,8 +32,9 @@ async def test_cancel_queued_job_marks_cancelled(repository: JobRepository) -> N
 @pytest.mark.asyncio
 async def test_cancel_submitted_job_marks_cancel_requested(
     repository: JobRepository,
+    create_queued_job: Callable[..., Awaitable[str]],
 ) -> None:
-    compat_job_id = await create_job(repository)
+    compat_job_id = await create_queued_job()
     await repository.bind_slurm_job(compat_job_id, "12345")
     client = TestClient(create_app(repository=repository))
 
@@ -61,8 +48,11 @@ async def test_cancel_submitted_job_marks_cancel_requested(
 
 
 @pytest.mark.asyncio
-async def test_cancel_terminal_job_is_idempotent(repository: JobRepository) -> None:
-    compat_job_id = await create_job(repository)
+async def test_cancel_terminal_job_is_idempotent(
+    repository: JobRepository,
+    create_queued_job: Callable[..., Awaitable[str]],
+) -> None:
+    compat_job_id = await create_queued_job()
     await repository.cancel_queued_job(compat_job_id)
     client = TestClient(create_app(repository=repository))
 

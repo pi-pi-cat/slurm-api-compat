@@ -1,32 +1,16 @@
 import asyncio
+from collections.abc import Callable
 
 import pytest
 
-from slurm_api_compat.models import JobState
-from slurm_api_compat.repository import JobCreate, JobRepository, create_schema
-
-
-@pytest.fixture
-async def repository() -> JobRepository:
-    repo = JobRepository("sqlite+aiosqlite:///:memory:")
-    await create_schema(repo.engine)
-    return repo
-
-
-def build_job(idempotency_key: str = "idem-1") -> JobCreate:
-    return JobCreate(
-        idempotency_key=idempotency_key,
-        jms_job_id="jms-1",
-        submit_payload={
-            "idempotency_key": idempotency_key,
-            "script": "#!/bin/bash\necho hello\n",
-        },
-    )
+from slurm_api_compat.domain.states import JobState
+from slurm_api_compat.persistence.repository import JobCreate, JobRepository
 
 
 @pytest.mark.asyncio
 async def test_create_job_returns_existing_row_for_duplicate_idempotency_key(
     repository: JobRepository,
+    build_job: Callable[..., JobCreate],
 ) -> None:
     first = await repository.create_job(build_job())
     replay = await repository.create_job(build_job())
@@ -37,7 +21,10 @@ async def test_create_job_returns_existing_row_for_duplicate_idempotency_key(
 
 
 @pytest.mark.asyncio
-async def test_get_job_by_compat_and_slurm_id(repository: JobRepository) -> None:
+async def test_get_job_by_compat_and_slurm_id(
+    repository: JobRepository,
+    build_job: Callable[..., JobCreate],
+) -> None:
     job = await repository.create_job(build_job())
     await repository.bind_slurm_job(job.compat_job_id, "12345")
 
@@ -53,8 +40,12 @@ async def test_get_job_by_compat_and_slurm_id(repository: JobRepository) -> None
 @pytest.mark.asyncio
 async def test_claim_queued_jobs_does_not_return_same_row_twice(
     repository: JobRepository,
+    build_job: Callable[..., JobCreate],
 ) -> None:
-    created = [await repository.create_job(build_job(f"idem-{idx}")) for idx in range(4)]
+    created = [
+        await repository.create_job(build_job(idempotency_key=f"idem-{idx}"))
+        for idx in range(4)
+    ]
 
     claimed_batches = await asyncio.gather(
         repository.claim_queued_jobs(limit=3),

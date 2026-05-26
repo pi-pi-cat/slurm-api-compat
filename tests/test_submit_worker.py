@@ -1,80 +1,25 @@
 import pytest
 from pathlib import Path
+from collections.abc import Awaitable, Callable
 
-from slurm_api_compat.models import JobState
-from slurm_api_compat.repository import JobCreate, JobRepository, create_schema
-from slurm_api_compat.sbatch import SbatchResult, SbatchStatus
-from slurm_api_compat.worker import SubmitWorker
-
-
-class FakeSbatchAdapter:
-    def __init__(self, result: SbatchResult) -> None:
-        self.result = result
-        self.calls: list[tuple[str, str, dict[str, object]]] = []
-
-    async def submit(
-        self,
-        compat_job_id: str,
-        script_path: str,
-        sbatch_options: dict[str, object],
-    ) -> SbatchResult:
-        self.calls.append((compat_job_id, script_path, sbatch_options))
-        return self.result
-
-
-class ScriptReadingSbatchAdapter:
-    def __init__(self) -> None:
-        self.script_contents: list[str] = []
-        self.paths_seen: list[str] = []
-
-    async def submit(
-        self,
-        compat_job_id: str,
-        script_path: str,
-        sbatch_options: dict[str, object],
-    ) -> SbatchResult:
-        self.paths_seen.append(script_path)
-        self.script_contents.append(Path(script_path).read_text())
-        return SbatchResult(SbatchStatus.SUCCESS, slurm_job_id="12345")
-
-
-class FakeClock:
-    def __init__(self) -> None:
-        self.now = 0.0
-        self.sleeps: list[float] = []
-
-    def monotonic(self) -> float:
-        return self.now
-
-    async def sleep(self, seconds: float) -> None:
-        self.sleeps.append(seconds)
-        self.now += seconds
-
-
-@pytest.fixture
-async def repository() -> JobRepository:
-    repo = JobRepository("sqlite+aiosqlite:///:memory:")
-    await create_schema(repo.engine)
-    return repo
-
-
-async def create_queued_job(repository: JobRepository) -> str:
-    job = await repository.create_job(
-        JobCreate(
-            idempotency_key="idem-1",
-            jms_job_id="jms-1",
-            submit_payload={
-                "script": "#!/bin/bash\necho hello\n",
-                "sbatch_options": {"partition": "gpu"},
-            },
-        )
-    )
-    return job.compat_job_id
+from slurm_api_compat.domain.states import JobState
+from slurm_api_compat.persistence.repository import JobCreate, JobRepository
+from slurm_api_compat.slurm.sbatch import SbatchResult, SbatchStatus
+from slurm_api_compat.workers import SubmitWorker
+from tests.fakes import FakeClock, FakeSbatchAdapter, ScriptReadingSbatchAdapter
 
 
 @pytest.mark.asyncio
-async def test_submit_worker_binds_successful_sbatch(repository: JobRepository) -> None:
-    compat_job_id = await create_queued_job(repository)
+async def test_submit_worker_binds_successful_sbatch(
+    repository: JobRepository,
+    create_queued_job: Callable[..., Awaitable[str]],
+) -> None:
+    compat_job_id = await create_queued_job(
+        submit_payload={
+            "script": "#!/bin/bash\necho hello\n",
+            "sbatch_options": {"partition": "gpu"},
+        }
+    )
     adapter = FakeSbatchAdapter(SbatchResult(SbatchStatus.SUCCESS, slurm_job_id="12345"))
     worker = SubmitWorker(repository=repository, sbatch_adapter=adapter)
 
@@ -117,8 +62,11 @@ async def test_submit_worker_writes_script_payload_to_spool_file(
 
 
 @pytest.mark.asyncio
-async def test_submit_worker_marks_definite_failure(repository: JobRepository) -> None:
-    compat_job_id = await create_queued_job(repository)
+async def test_submit_worker_marks_definite_failure(
+    repository: JobRepository,
+    create_queued_job: Callable[..., Awaitable[str]],
+) -> None:
+    compat_job_id = await create_queued_job()
     worker = SubmitWorker(
         repository=repository,
         sbatch_adapter=FakeSbatchAdapter(SbatchResult(SbatchStatus.FAILED, error="bad")),
@@ -135,8 +83,9 @@ async def test_submit_worker_marks_definite_failure(repository: JobRepository) -
 @pytest.mark.asyncio
 async def test_submit_worker_marks_timeout_as_unknown_without_retry(
     repository: JobRepository,
+    create_queued_job: Callable[..., Awaitable[str]],
 ) -> None:
-    compat_job_id = await create_queued_job(repository)
+    compat_job_id = await create_queued_job()
     adapter = FakeSbatchAdapter(SbatchResult(SbatchStatus.AMBIGUOUS_TIMEOUT, error="timeout"))
     worker = SubmitWorker(repository=repository, sbatch_adapter=adapter)
 

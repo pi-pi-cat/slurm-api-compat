@@ -1,7 +1,7 @@
 import pytest
 
-from slurm_api_compat.command_runner import CommandResult, CommandTimeout
-from slurm_api_compat.sbatch import SbatchAdapter, SbatchStatus
+from slurm_api_compat.slurm.command_runner import CommandResult, CommandTimeout
+from slurm_api_compat.slurm.sbatch import SbatchAdapter, SbatchStatus
 
 
 class FakeRunner:

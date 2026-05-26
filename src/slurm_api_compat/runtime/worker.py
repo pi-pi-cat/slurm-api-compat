@@ -3,11 +3,11 @@ from pathlib import Path
 
 from slurm_api_compat.config import Settings
 from slurm_api_compat.metrics import MetricsRegistry
-from slurm_api_compat.repository import JobRepository, create_schema
-from slurm_api_compat.sbatch import SbatchAdapter
-from slurm_api_compat.scancel import ScancelAdapter
-from slurm_api_compat.command_runner import CommandRunner
-from slurm_api_compat.worker import CancelWorker, SubmitWorker
+from slurm_api_compat.persistence.repository import JobRepository, create_schema
+from slurm_api_compat.slurm.command_runner import CommandRunner
+from slurm_api_compat.slurm.sbatch import SbatchAdapter
+from slurm_api_compat.slurm.scancel import ScancelAdapter
+from slurm_api_compat.workers import CancelWorker, SubmitWorker
 
 
 class WorkerRuntime:
@@ -56,7 +56,8 @@ async def create_worker_runtime(settings: Settings) -> WorkerRuntime:
     if settings.database_url is None:
         raise RuntimeError("DATABASE_URL is required for worker role")
     repository = JobRepository(settings.database_url)
-    await create_schema(repository.engine)
+    if settings.auto_create_schema:
+        await create_schema(repository.engine)
     runner = CommandRunner()
     return WorkerRuntime(
         repository=repository,

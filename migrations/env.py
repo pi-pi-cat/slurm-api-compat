@@ -7,7 +7,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from slurm_api_compat.config import load_settings
-from slurm_api_compat.models import Base
+from slurm_api_compat.persistence.models import Base
 
 
 config = context.config

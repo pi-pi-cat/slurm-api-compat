@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from slurm_api_compat.query_fallback import QueryFallbackService
-from slurm_api_compat.slurm_query import QueryResult, QueryStatus, SlurmJobSnapshot
+from slurm_api_compat.slurm.query import QueryResult, QueryStatus, SlurmJobSnapshot
 
 
 class FakeQueryAdapter:

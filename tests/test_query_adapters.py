@@ -1,7 +1,7 @@
 import pytest
 
-from slurm_api_compat.command_runner import CommandResult, CommandTimeout
-from slurm_api_compat.slurm_query import (
+from slurm_api_compat.slurm.command_runner import CommandResult, CommandTimeout
+from slurm_api_compat.slurm.query import (
     QueryStatus,
     SacctAdapter,
     ScontrolAdapter,

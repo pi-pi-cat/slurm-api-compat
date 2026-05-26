@@ -4,26 +4,10 @@ from pathlib import Path
 import pytest
 
 from slurm_api_compat.config import Settings
-from slurm_api_compat.models import JobState
-from slurm_api_compat.repository import JobCreate, JobRepository, create_schema
-from slurm_api_compat.sbatch import SbatchResult, SbatchStatus
-from slurm_api_compat.scancel import ScancelResult, ScancelStatus
-from slurm_api_compat.worker_runtime import WorkerRuntime
-
-
-class FakeSbatchAdapter:
-    async def submit(
-        self,
-        compat_job_id: str,
-        script_path: str,
-        sbatch_options: dict[str, object],
-    ) -> SbatchResult:
-        return SbatchResult(SbatchStatus.SUCCESS, slurm_job_id="12345")
-
-
-class FakeScancelAdapter:
-    async def cancel(self, slurm_job_id: str) -> ScancelResult:
-        return ScancelResult(ScancelStatus.SUCCESS)
+from slurm_api_compat.domain.states import JobState
+from slurm_api_compat.persistence.repository import JobCreate, JobRepository, create_schema
+from slurm_api_compat.runtime.worker import WorkerRuntime
+from tests.fakes import FakeSbatchAdapter, FakeScancelAdapter
 
 
 @pytest.mark.asyncio
@@ -74,3 +58,17 @@ async def test_worker_runtime_can_stop_polling_loop(tmp_path: Path) -> None:
     await asyncio.wait_for(task, timeout=1)
 
     assert task.done()
+
+
+@pytest.mark.asyncio
+async def test_create_worker_runtime_does_not_auto_create_schema_by_default(tmp_path: Path) -> None:
+    from slurm_api_compat.runtime.worker import create_worker_runtime
+
+    database_url = f"sqlite+aiosqlite:///{tmp_path / 'jobs.db'}"
+
+    runtime = await create_worker_runtime(
+        Settings(database_url=database_url, worker_poll_interval_seconds=0)
+    )
+
+    assert runtime is not None
+    assert not (tmp_path / "jobs.db").exists()

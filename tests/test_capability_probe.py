@@ -1,7 +1,7 @@
 import pytest
 
-from slurm_api_compat.capabilities import SlurmCapabilityProbe
-from slurm_api_compat.command_runner import CommandResult
+from slurm_api_compat.slurm.capabilities import SlurmCapabilityProbe
+from slurm_api_compat.slurm.command_runner import CommandResult
 
 
 class FakeRunner:

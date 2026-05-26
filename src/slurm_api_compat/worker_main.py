@@ -2,7 +2,7 @@ import argparse
 import asyncio
 
 from slurm_api_compat.config import load_settings
-from slurm_api_compat.worker_runtime import create_worker_runtime
+from slurm_api_compat.runtime.worker import create_worker_runtime
 
 
 async def async_main(argv: list[str] | None = None) -> int:

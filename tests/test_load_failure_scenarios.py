@@ -2,32 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from slurm_api_compat.models import JobState
-from slurm_api_compat.repository import JobCreate, JobRepository, create_schema
-from slurm_api_compat.sbatch import SbatchResult, SbatchStatus
-from slurm_api_compat.worker import SubmitWorker
-
-
-class FakeClock:
-    def __init__(self) -> None:
-        self.now = 0.0
-        self.sleeps: list[float] = []
-
-    def monotonic(self) -> float:
-        return self.now
-
-    async def sleep(self, seconds: float) -> None:
-        self.sleeps.append(seconds)
-        self.now += seconds
-
-
-class CountingSbatchAdapter:
-    def __init__(self) -> None:
-        self.calls = 0
-
-    async def submit(self, compat_job_id: str, script_path: str, sbatch_options: dict[str, object]) -> SbatchResult:
-        self.calls += 1
-        return SbatchResult(SbatchStatus.SUCCESS, slurm_job_id=str(10000 + self.calls))
+from slurm_api_compat.domain.states import JobState
+from slurm_api_compat.persistence.repository import JobCreate, JobRepository, create_schema
+from slurm_api_compat.workers import SubmitWorker
+from tests.fakes import CountingSbatchAdapter, FakeClock
 
 
 @pytest.mark.asyncio

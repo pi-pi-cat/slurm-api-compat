@@ -1,19 +1,10 @@
 from datetime import datetime, timezone
-from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import Boolean, DateTime, Index, Integer, JSON, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-
-class JobState(StrEnum):
-    SUBMIT_QUEUED = "SUBMIT_QUEUED"
-    SUBMITTING = "SUBMITTING"
-    SUBMITTED = "SUBMITTED"
-    CANCEL_REQUESTED = "CANCEL_REQUESTED"
-    CANCELLED = "CANCELLED"
-    FAILED_TO_SUBMIT = "FAILED_TO_SUBMIT"
-    SUBMIT_UNKNOWN = "SUBMIT_UNKNOWN"
+from slurm_api_compat.domain.states import JobState
 
 
 class Base(DeclarativeBase):

@@ -3,7 +3,7 @@ import time
 from collections.abc import Callable
 from typing import Protocol
 
-from slurm_api_compat.slurm_query import QueryResult, QueryStatus
+from slurm_api_compat.slurm.query import QueryResult, QueryStatus
 
 
 class QueryAdapterProtocol(Protocol):

@@ -1,6 +1,6 @@
 import pytest
 
-from slurm_api_compat.command_runner import CommandRunner, CommandTimeout
+from slurm_api_compat.slurm.command_runner import CommandRunner, CommandTimeout
 
 
 @pytest.mark.asyncio
