@@ -164,6 +164,8 @@ class JobRepository:
                 job.state = JobState.CANCELLED
             elif job.state == JobState.SUBMITTED:
                 job.state = JobState.CANCEL_REQUESTED
+            elif job.cancel_requested:
+                return job
             job.cancel_requested = True
             job.updated_at = utc_now()
             await session.commit()

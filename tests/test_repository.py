@@ -1,9 +1,11 @@
 import asyncio
 from collections.abc import Callable
+from datetime import timedelta
 
 import pytest
 
 from slurm_api_compat.domain.states import JobState
+from slurm_api_compat.persistence.models import utc_now
 from slurm_api_compat.persistence.repository import JobCreate, JobRepository
 
 
@@ -64,3 +66,22 @@ async def test_claim_queued_jobs_does_not_return_same_row_twice(
         for job_id in claimed_ids
     ]
     assert all(row is not None and row.state == JobState.SUBMITTING for row in claimed_rows)
+
+
+@pytest.mark.asyncio
+async def test_cancel_terminal_job_does_not_touch_updated_at(
+    repository: JobRepository,
+    build_job: Callable[..., JobCreate],
+    set_job_updated_at,
+) -> None:
+    job = await repository.create_job(build_job())
+    await repository.cancel_job(job.compat_job_id)
+    cancelled_at = utc_now() - timedelta(hours=1)
+    await set_job_updated_at(job.compat_job_id, cancelled_at)
+
+    await repository.cancel_job(job.compat_job_id)
+
+    stored = await repository.get_by_compat_job_id(job.compat_job_id)
+    assert stored is not None
+    assert stored.state == JobState.CANCELLED
+    assert stored.updated_at == cancelled_at.replace(tzinfo=None)
