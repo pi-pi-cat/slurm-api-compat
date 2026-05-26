@@ -1,3 +1,5 @@
+import inspect
+
 import pytest
 
 from slurm_api_compat.slurm.command_runner import CommandResult, CommandTimeout
@@ -58,7 +60,7 @@ async def test_scontrol_adapter_uses_o_fallback_when_json_disabled() -> None:
             stderr="",
         )
     )
-    adapter = ScontrolAdapter(runner=runner, use_json=False, timeout_seconds=9)
+    adapter = ScontrolAdapter(runner=runner, timeout_seconds=9)
 
     result = await adapter.query("12345")
 
@@ -66,6 +68,10 @@ async def test_scontrol_adapter_uses_o_fallback_when_json_disabled() -> None:
     assert result.job is not None
     assert result.job.state == "RUNNING"
     assert runner.calls[0] == (["scontrol", "-o", "show", "job", "12345"], 9)
+
+
+def test_scontrol_adapter_does_not_expose_unimplemented_json_mode() -> None:
+    assert "use_json" not in inspect.signature(ScontrolAdapter).parameters
 
 
 @pytest.mark.asyncio

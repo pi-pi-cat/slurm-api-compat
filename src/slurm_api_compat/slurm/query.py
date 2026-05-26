@@ -38,26 +38,18 @@ class ScontrolAdapter:
     def __init__(
         self,
         runner: CommandRunnerProtocol,
-        use_json: bool = False,
         timeout_seconds: float = 30,
     ) -> None:
         self._runner = runner
-        self._use_json = use_json
         self._timeout_seconds = timeout_seconds
 
     async def query(self, job_id: str) -> QueryResult:
-        argv = (
-            ["scontrol", "show", "job", "--json", job_id]
-            if self._use_json
-            else ["scontrol", "-o", "show", "job", job_id]
-        )
+        argv = ["scontrol", "-o", "show", "job", job_id]
         result = await self._runner.run(argv, self._timeout_seconds)
         if result.timed_out:
             return QueryResult(QueryStatus.TIMEOUT, error="scontrol timeout")
         if result.exit_code != 0:
             return QueryResult(QueryStatus.FAILED, error="scontrol failed")
-        if self._use_json:
-            return QueryResult(QueryStatus.FAILED, error="scontrol json parsing is not implemented")
         snapshot = parse_scontrol_o_output(result.stdout)
         if snapshot is None:
             return QueryResult(QueryStatus.NOT_FOUND)

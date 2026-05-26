@@ -19,10 +19,6 @@ class SlurmCapabilities:
     detected_version: str | None
 
     @property
-    def scontrol_query_mode(self) -> str:
-        return "json" if self.scontrol_json else "o"
-
-    @property
     def worker_ready(self) -> bool:
         return self.sbatch_parsable and self.sacct_required_fields
 

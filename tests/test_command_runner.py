@@ -33,3 +33,18 @@ async def test_command_runner_returns_typed_timeout_result() -> None:
     assert isinstance(result, CommandTimeout)
     assert result.exit_code is None
     assert result.timed_out is True
+
+
+@pytest.mark.asyncio
+async def test_command_runner_returns_failed_result_when_command_is_missing() -> None:
+    runner = CommandRunner()
+
+    result = await runner.run(
+        ["/definitely/missing/slurm-api-compat-command"],
+        timeout_seconds=1,
+    )
+
+    assert result.exit_code is None
+    assert result.stdout == ""
+    assert result.stderr
+    assert result.timed_out is False

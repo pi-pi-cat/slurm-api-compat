@@ -18,11 +18,19 @@ class CommandTimeout(CommandResult):
 
 class CommandRunner:
     async def run(self, argv: list[str], timeout_seconds: float) -> CommandResult:
-        process = await asyncio.create_subprocess_exec(
-            *argv,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *argv,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except OSError as error:
+            return CommandResult(
+                argv=argv,
+                exit_code=None,
+                stdout="",
+                stderr=str(error),
+            )
         try:
             stdout, stderr = await asyncio.wait_for(
                 process.communicate(),

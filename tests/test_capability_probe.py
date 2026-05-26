@@ -39,7 +39,7 @@ async def test_probe_detects_supported_capabilities() -> None:
 
 
 @pytest.mark.asyncio
-async def test_missing_scontrol_json_selects_o_fallback() -> None:
+async def test_probe_records_scontrol_json_without_selecting_query_mode() -> None:
     probe = SlurmCapabilityProbe(
         runner=FakeRunner(
             {
@@ -54,7 +54,7 @@ async def test_missing_scontrol_json_selects_o_fallback() -> None:
     capabilities = await probe.probe()
 
     assert capabilities.scontrol_json is False
-    assert capabilities.scontrol_query_mode == "o"
+    assert not hasattr(capabilities, "scontrol_query_mode")
     assert capabilities.detected_version == "21.08.8-2"
     assert capabilities.worker_ready is True
 
