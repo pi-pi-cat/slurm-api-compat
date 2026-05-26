@@ -22,3 +22,27 @@ Read in this order:
 7. [07-ai-implementation-prompt.md](07-ai-implementation-prompt.md)
 
 Primary implementation rule: keep the first version small. Implement only the submit/query/cancel subset JMS actually uses.
+
+## Runtime Commands
+
+Set `DATABASE_URL` before running the service. Production deployments should run
+the Alembic migration before starting API or worker processes:
+
+```bash
+slurm-api-compat-migrate
+uvicorn slurm_api_compat.main:app
+slurm-api-compat-worker
+```
+
+For local smoke tests only, `AUTO_CREATE_SCHEMA=true` lets the API and worker
+create the schema at startup. Leave it disabled in production so schema changes
+go through migrations.
+
+Useful worker settings:
+
+```text
+SUBMIT_QPS
+WORKER_POLL_INTERVAL_SECONDS
+COMMAND_TIMEOUT_SECONDS
+SCRIPT_SPOOL_DIR
+```

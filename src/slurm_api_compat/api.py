@@ -53,7 +53,8 @@ def create_app(
     async def lifespan(app: FastAPI):
         if app.state.repository is None and app.state.settings.database_url is not None:
             app.state.repository = JobRepository(app.state.settings.database_url)
-            await create_schema(app.state.repository.engine)
+            if app.state.settings.auto_create_schema:
+                await create_schema(app.state.repository.engine)
         yield
 
     app = FastAPI(title="slurm-api-compat", lifespan=lifespan)

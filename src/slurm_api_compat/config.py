@@ -10,6 +10,7 @@ class Settings:
     worker_poll_interval_seconds: float = 1.0
     command_timeout_seconds: float = 30.0
     script_spool_dir: str | None = None
+    auto_create_schema: bool = False
 
 
 def load_settings() -> Settings:
@@ -19,6 +20,7 @@ def load_settings() -> Settings:
         worker_poll_interval_seconds=_float("WORKER_POLL_INTERVAL_SECONDS", 1.0),
         command_timeout_seconds=_float("COMMAND_TIMEOUT_SECONDS", 30.0),
         script_spool_dir=os.getenv("SCRIPT_SPOOL_DIR"),
+        auto_create_schema=_bool("AUTO_CREATE_SCHEMA", False),
     )
 
 
@@ -34,3 +36,10 @@ def _float(name: str, default: float) -> float:
     if value is None or value == "":
         return default
     return float(value)
+
+
+def _bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None or value == "":
+        return default
+    return value.lower() in {"1", "true", "yes", "on"}

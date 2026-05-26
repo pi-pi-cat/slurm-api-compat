@@ -16,9 +16,9 @@ def test_load_settings_reads_database_url_from_environment(monkeypatch) -> None:
 
 def test_runtime_app_initializes_repository_from_settings(tmp_path: Path) -> None:
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'runtime.db'}"
-    app = create_app(settings=Settings(database_url=database_url))
+    app = create_app(settings=Settings(database_url=database_url, auto_create_schema=True))
 
-    with TestClient(app) as client:
+    with TestClient(app, raise_server_exceptions=False) as client:
         response = client.post(
             "/jobs",
             json={
@@ -29,6 +29,22 @@ def test_runtime_app_initializes_repository_from_settings(tmp_path: Path) -> Non
 
     assert response.status_code == 200
     assert response.json()["state"] == "SUBMIT_QUEUED"
+
+
+def test_runtime_app_does_not_auto_create_schema_by_default(tmp_path: Path) -> None:
+    database_url = f"sqlite+aiosqlite:///{tmp_path / 'runtime.db'}"
+    app = create_app(settings=Settings(database_url=database_url))
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.post(
+            "/jobs",
+            json={
+                "idempotency_key": "runtime-idem",
+                "script": "#!/bin/bash\necho hi\n",
+            },
+        )
+
+    assert response.status_code == 500
 
 
 def test_submit_without_database_configuration_returns_stable_error() -> None:
