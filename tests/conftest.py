@@ -58,13 +58,13 @@ def create_queued_job(
         idempotency_key: str = "idem-1",
         submit_payload: dict[str, Any] | None = None,
     ) -> str:
-        job = await repository.create_job(
+        created = await repository.create_job(
             build_job(
                 idempotency_key=idempotency_key,
                 submit_payload=submit_payload,
             )
         )
-        return job.compat_job_id
+        return created.job.compat_job_id
 
     return _create_queued_job
 

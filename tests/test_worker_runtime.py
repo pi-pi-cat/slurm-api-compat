@@ -16,12 +16,12 @@ async def test_worker_runtime_processes_queued_job_once(tmp_path: Path) -> None:
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'jobs.db'}"
     repository = JobRepository(database_url)
     await create_schema(repository.engine)
-    job = await repository.create_job(
+    job = (await repository.create_job(
         JobCreate(
             idempotency_key="idem-1",
             submit_payload={"script": "echo hi", "sbatch_options": {}},
         )
-    )
+    )).job
     runtime = WorkerRuntime(
         repository=repository,
         sbatch_adapter=FakeSbatchAdapter(),

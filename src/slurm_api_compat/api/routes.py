@@ -9,6 +9,7 @@ from slurm_api_compat.api.schemas import (
     SubmitResponse,
 )
 from slurm_api_compat.persistence.repository import JobCreate
+from slurm_api_compat.slurm.query import QueryStatus
 
 
 def register_routes(app: FastAPI) -> None:
@@ -26,20 +27,20 @@ def register_routes(app: FastAPI) -> None:
         if repo is None:
             return error_response("SERVICE_NOT_CONFIGURED", "database is not configured", 503)
 
-        existing = await repo.get_by_idempotency_key(request.idempotency_key)
-        job = await repo.create_job(
+        created = await repo.create_job(
             JobCreate(
                 idempotency_key=request.idempotency_key,
                 jms_job_id=request.jms_job_id,
                 submit_payload=request.model_dump(),
             )
         )
+        job = created.job
         return SubmitResponse(
             compat_job_id=job.compat_job_id,
             slurm_job_id=job.slurm_job_id,
             state=str(job.state),
             accepted=True,
-            idempotent_replay=existing is not None,
+            idempotent_replay=not created.created,
         )
 
     @app.post("/jobs/{job_id}/cancel", response_model=CancelResponse)
@@ -70,6 +71,27 @@ def register_routes(app: FastAPI) -> None:
             job = await repo.get_by_slurm_job_id(job_id)
         if job is None:
             return error_response("JOB_NOT_FOUND", "job not found", 404)
+
+        query_service = app.state.query_service
+        if job.slurm_job_id is not None and query_service is not None:
+            result = await query_service.query(job.slurm_job_id)
+            if result.status == QueryStatus.SUCCESS and result.job is not None:
+                return QueryResponse(
+                    compat_job_id=job.compat_job_id,
+                    slurm_job_id=result.job.slurm_job_id,
+                    state=result.job.state,
+                    source="scontrol",
+                    stale=False,
+                    last_error=None,
+                )
+            return QueryResponse(
+                compat_job_id=job.compat_job_id,
+                slurm_job_id=job.slurm_job_id,
+                state=str(job.state),
+                source="local",
+                stale=True,
+                last_error=result.error,
+            )
 
         return QueryResponse(
             compat_job_id=job.compat_job_id,

@@ -23,6 +23,8 @@ def test_initial_jobs_migration_defines_required_table_and_indexes() -> None:
     assert "\"jobs\"" in migration
     assert "sa.PrimaryKeyConstraint(\"compat_job_id\")" in migration
     assert "sa.UniqueConstraint(\"idempotency_key\")" in migration
+    assert "server_default=sa.false()" in migration
+    assert "server_default=\"0\"" in migration
     assert "ix_jobs_slurm_job_id" in migration
     assert "ix_jobs_state_created_at" in migration
     assert "ix_jobs_jms_job_id" in migration

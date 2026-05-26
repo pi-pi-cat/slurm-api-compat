@@ -14,12 +14,13 @@ async def test_create_job_returns_existing_row_for_duplicate_idempotency_key(
     repository: JobRepository,
     build_job: Callable[..., JobCreate],
 ) -> None:
-    first = await repository.create_job(build_job())
+    first = (await repository.create_job(build_job())).job
     replay = await repository.create_job(build_job())
 
-    assert replay.compat_job_id == first.compat_job_id
-    assert replay.idempotency_key == "idem-1"
-    assert replay.state == JobState.SUBMIT_QUEUED
+    assert replay.job.compat_job_id == first.compat_job_id
+    assert replay.job.idempotency_key == "idem-1"
+    assert replay.job.state == JobState.SUBMIT_QUEUED
+    assert replay.created is False
 
 
 @pytest.mark.asyncio
@@ -27,7 +28,7 @@ async def test_get_job_by_compat_and_slurm_id(
     repository: JobRepository,
     build_job: Callable[..., JobCreate],
 ) -> None:
-    job = await repository.create_job(build_job())
+    job = (await repository.create_job(build_job())).job
     await repository.bind_slurm_job(job.compat_job_id, "12345")
 
     by_compat_id = await repository.get_by_compat_job_id(job.compat_job_id)
@@ -45,7 +46,7 @@ async def test_claim_queued_jobs_does_not_return_same_row_twice(
     build_job: Callable[..., JobCreate],
 ) -> None:
     created = [
-        await repository.create_job(build_job(idempotency_key=f"idem-{idx}"))
+        (await repository.create_job(build_job(idempotency_key=f"idem-{idx}"))).job
         for idx in range(4)
     ]
 
@@ -74,7 +75,7 @@ async def test_cancel_terminal_job_does_not_touch_updated_at(
     build_job: Callable[..., JobCreate],
     set_job_updated_at,
 ) -> None:
-    job = await repository.create_job(build_job())
+    job = (await repository.create_job(build_job())).job
     await repository.cancel_job(job.compat_job_id)
     cancelled_at = utc_now() - timedelta(hours=1)
     await set_job_updated_at(job.compat_job_id, cancelled_at)

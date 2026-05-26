@@ -1,9 +1,10 @@
 from fastapi.testclient import TestClient
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from slurm_api_compat.api import create_app
 from slurm_api_compat.domain.states import JobState
-from slurm_api_compat.persistence.repository import JobRepository
+from slurm_api_compat.persistence.repository import JobCreate, JobRepository
 
 
 @pytest.mark.asyncio
@@ -52,6 +53,40 @@ async def test_submit_replay_returns_same_compat_id(
 
     assert replay["compat_job_id"] == first["compat_job_id"]
     assert replay["idempotent_replay"] is True
+
+
+@pytest.mark.asyncio
+async def test_submit_reports_replay_when_repository_hits_unique_constraint(
+    repository: JobRepository,
+    submit_payload: dict[str, object],
+    monkeypatch,
+) -> None:
+    existing = (await repository.create_job(
+        JobCreate(
+            idempotency_key=str(submit_payload["idempotency_key"]),
+            jms_job_id=str(submit_payload["jms_job_id"]),
+            submit_payload=submit_payload,
+        )
+    )).job
+    original_commit = repository._sessionmaker.class_.commit
+    fail_next_commit = True
+
+    async def fake_commit(session):
+        nonlocal fail_next_commit
+        if fail_next_commit:
+            fail_next_commit = False
+            raise IntegrityError("duplicate", params=None, orig=Exception("duplicate"))
+        await original_commit(session)
+
+    monkeypatch.setattr(repository._sessionmaker.class_, "commit", fake_commit)
+    client = TestClient(create_app(repository=repository))
+
+    response = client.post("/jobs", json=submit_payload)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["compat_job_id"] == existing.compat_job_id
+    assert body["idempotent_replay"] is True
 
 
 @pytest.mark.asyncio

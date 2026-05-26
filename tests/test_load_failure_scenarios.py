@@ -41,12 +41,12 @@ async def test_duplicate_submit_retry_creates_one_row(tmp_path: Path) -> None:
     repository = JobRepository(f"sqlite+aiosqlite:///{tmp_path / 'jobs.db'}")
     await create_schema(repository.engine)
 
-    first = await repository.create_job(
+    first = (await repository.create_job(
         JobCreate(idempotency_key="stable", submit_payload={"script": "echo hi"})
-    )
-    second = await repository.create_job(
+    )).job
+    second = (await repository.create_job(
         JobCreate(idempotency_key="stable", submit_payload={"script": "echo hi"})
-    )
+    )).job
 
     assert second.compat_job_id == first.compat_job_id
     assert len(await repository.claim_queued_jobs(limit=10)) == 1
@@ -57,9 +57,9 @@ async def test_worker_restart_keeps_accepted_rows_processable(tmp_path: Path) ->
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'jobs.db'}"
     repository = JobRepository(database_url)
     await create_schema(repository.engine)
-    job = await repository.create_job(
+    job = (await repository.create_job(
         JobCreate(idempotency_key="idem-1", submit_payload={"script": "echo hi"})
-    )
+    )).job
 
     restarted_repository = JobRepository(database_url)
     worker = SubmitWorker(

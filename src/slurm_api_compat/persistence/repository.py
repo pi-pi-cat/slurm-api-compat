@@ -19,13 +19,19 @@ class JobCreate:
     jms_job_id: str | None = None
 
 
+@dataclass(frozen=True)
+class JobCreateResult:
+    job: Job
+    created: bool
+
+
 class JobRepository:
     def __init__(self, database_url: str) -> None:
         self.engine = create_engine(database_url)
         self._sessionmaker = create_sessionmaker(self.engine)
         self._claim_lock = asyncio.Lock()
 
-    async def create_job(self, job: JobCreate) -> Job:
+    async def create_job(self, job: JobCreate) -> JobCreateResult:
         row = Job(
             compat_job_id=f"cjob_{uuid4().hex}",
             jms_job_id=job.jms_job_id,
@@ -37,13 +43,13 @@ class JobRepository:
             session.add(row)
             try:
                 await session.commit()
-                return row
+                return JobCreateResult(row, created=True)
             except IntegrityError:
                 await session.rollback()
                 result = await session.execute(
                     select(Job).where(Job.idempotency_key == job.idempotency_key)
                 )
-                return result.scalar_one()
+                return JobCreateResult(result.scalar_one(), created=False)
 
     async def get_by_compat_job_id(self, compat_job_id: str) -> Job | None:
         async with self._sessionmaker() as session:
@@ -148,6 +154,16 @@ class JobRepository:
             job.bound_at = now
             job.submitted_at = now
             job.updated_at = now
+            await session.commit()
+            return job
+
+    async def mark_cancelled(self, compat_job_id: str) -> Job | None:
+        async with self._sessionmaker() as session:
+            job = await session.get(Job, compat_job_id)
+            if job is None:
+                return None
+            job.state = JobState.CANCELLED
+            job.updated_at = utc_now()
             await session.commit()
             return job
 

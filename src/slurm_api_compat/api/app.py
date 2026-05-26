@@ -13,6 +13,7 @@ def create_app(
     repository: JobRepository | None = None,
     metrics: MetricsRegistry | None = None,
     settings: Settings | None = None,
+    query_service=None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -26,5 +27,6 @@ def create_app(
     app.state.repository = repository
     app.state.metrics = metrics or MetricsRegistry()
     app.state.settings = settings or Settings()
+    app.state.query_service = query_service
     register_routes(app)
     return app

@@ -24,6 +24,14 @@ async def test_cancel_worker_executes_scancel_for_submitted_job(
 
     assert processed == 1
     assert adapter.calls == ["12345"]
+    stored = await repository.get_by_compat_job_id(compat_job_id)
+    assert stored is not None
+    assert stored.state == JobState.CANCELLED
+
+    processed_again = await worker.run_once(limit=10)
+
+    assert processed_again == 0
+    assert adapter.calls == ["12345"]
 
 
 @pytest.mark.asyncio

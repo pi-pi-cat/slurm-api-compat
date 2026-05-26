@@ -26,6 +26,7 @@ class CancelWorker:
                 continue
             result = await self._scancel_adapter.cancel(job.slurm_job_id)
             if result.status == ScancelStatus.SUCCESS:
+                await self._repository.mark_cancelled(job.compat_job_id)
                 continue
             await self._repository.update_state_with_error(
                 job.compat_job_id,

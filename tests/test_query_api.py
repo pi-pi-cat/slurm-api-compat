@@ -3,6 +3,17 @@ import pytest
 
 from slurm_api_compat.api import create_app
 from slurm_api_compat.persistence.repository import JobRepository
+from slurm_api_compat.slurm.query import QueryResult, QueryStatus, SlurmJobSnapshot
+
+
+class FakeQueryService:
+    def __init__(self, result: QueryResult) -> None:
+        self.result = result
+        self.calls: list[str] = []
+
+    async def query(self, job_id: str) -> QueryResult:
+        self.calls.append(job_id)
+        return self.result
 
 
 @pytest.mark.asyncio
@@ -45,6 +56,53 @@ async def test_query_by_slurm_job_id_resolves_bound_row(
     assert body["slurm_job_id"] == "12345"
     assert body["state"] == "SUBMITTED"
     assert body["source"] == "local"
+
+
+@pytest.mark.asyncio
+async def test_query_bound_job_uses_fallback_when_available(
+    repository: JobRepository,
+    create_queued_job,
+) -> None:
+    compat_job_id = await create_queued_job()
+    await repository.bind_slurm_job(compat_job_id, "12345")
+    query_service = FakeQueryService(
+        QueryResult(
+            QueryStatus.SUCCESS,
+            SlurmJobSnapshot(slurm_job_id="12345", state="RUNNING"),
+        )
+    )
+    client = TestClient(create_app(repository=repository, query_service=query_service))
+
+    response = client.get(f"/jobs/{compat_job_id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["compat_job_id"] == compat_job_id
+    assert body["slurm_job_id"] == "12345"
+    assert body["state"] == "RUNNING"
+    assert body["source"] == "scontrol"
+    assert body["stale"] is False
+    assert query_service.calls == ["12345"]
+
+
+@pytest.mark.asyncio
+async def test_query_fallback_failure_returns_stale_local_state(
+    repository: JobRepository,
+    create_queued_job,
+) -> None:
+    compat_job_id = await create_queued_job()
+    await repository.bind_slurm_job(compat_job_id, "12345")
+    query_service = FakeQueryService(QueryResult(QueryStatus.TIMEOUT, error="scontrol timeout"))
+    client = TestClient(create_app(repository=repository, query_service=query_service))
+
+    response = client.get(f"/jobs/{compat_job_id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["state"] == "SUBMITTED"
+    assert body["source"] == "local"
+    assert body["stale"] is True
+    assert body["last_error"] == "scontrol timeout"
 
 
 def test_query_missing_job_returns_stable_404() -> None:
