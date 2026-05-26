@@ -9,6 +9,16 @@ from slurm_api_compat.workers import SubmitWorker
 from tests.fakes import FakeClock, FakeSbatchAdapter, ScriptReadingSbatchAdapter
 
 
+class RaisingSbatchAdapter:
+    async def submit(
+        self,
+        compat_job_id: str,
+        script_path: str,
+        sbatch_options: dict[str, object],
+    ) -> SbatchResult:
+        raise RuntimeError("sbatch adapter exploded")
+
+
 @pytest.mark.asyncio
 async def test_submit_worker_binds_successful_sbatch(
     repository: JobRepository,
@@ -78,6 +88,47 @@ async def test_submit_worker_marks_definite_failure(
     assert stored is not None
     assert stored.state == JobState.FAILED_TO_SUBMIT
     assert stored.last_error == "bad"
+
+
+@pytest.mark.asyncio
+async def test_submit_worker_marks_adapter_exception_as_failure(
+    repository: JobRepository,
+    create_queued_job: Callable[..., Awaitable[str]],
+) -> None:
+    compat_job_id = await create_queued_job()
+    worker = SubmitWorker(repository=repository, sbatch_adapter=RaisingSbatchAdapter())
+
+    processed = await worker.run_once(limit=1)
+
+    stored = await repository.get_by_compat_job_id(compat_job_id)
+    assert processed == 1
+    assert stored is not None
+    assert stored.state == JobState.FAILED_TO_SUBMIT
+    assert stored.last_error == "sbatch adapter exploded"
+
+
+@pytest.mark.asyncio
+async def test_submit_worker_marks_script_write_error_as_failure(
+    repository: JobRepository,
+    create_queued_job: Callable[..., Awaitable[str]],
+    tmp_path: Path,
+) -> None:
+    compat_job_id = await create_queued_job()
+    spool_path = tmp_path / "not-a-directory"
+    spool_path.write_text("occupied")
+    worker = SubmitWorker(
+        repository=repository,
+        sbatch_adapter=FakeSbatchAdapter(),
+        script_spool_dir=spool_path,
+    )
+
+    processed = await worker.run_once(limit=1)
+
+    stored = await repository.get_by_compat_job_id(compat_job_id)
+    assert processed == 1
+    assert stored is not None
+    assert stored.state == JobState.FAILED_TO_SUBMIT
+    assert stored.last_error
 
 
 @pytest.mark.asyncio

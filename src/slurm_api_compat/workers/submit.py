@@ -44,20 +44,24 @@ class SubmitWorker:
     async def run_once(self, limit: int = 1) -> int:
         jobs = await self._repository.claim_queued_jobs(limit=limit)
         for job in jobs:
-            await self._wait_for_submit_slot()
-            script_path = self._write_script_file(
-                job.compat_job_id,
-                str(job.submit_payload.get("script", "")),
-            )
+            script_path: Path | None = None
             try:
+                await self._wait_for_submit_slot()
+                script_path = self._write_script_file(
+                    job.compat_job_id,
+                    str(job.submit_payload.get("script", "")),
+                )
                 sbatch_options = job.submit_payload.get("sbatch_options", {})
                 result = await self._sbatch_adapter.submit(
                     compat_job_id=job.compat_job_id,
                     script_path=str(script_path),
                     sbatch_options=dict(sbatch_options),
                 )
+            except Exception as error:
+                result = SbatchResult(SbatchStatus.FAILED, error=str(error))
             finally:
-                script_path.unlink(missing_ok=True)
+                if script_path is not None:
+                    script_path.unlink(missing_ok=True)
             await self._record_result(job.compat_job_id, result)
         return len(jobs)
 
