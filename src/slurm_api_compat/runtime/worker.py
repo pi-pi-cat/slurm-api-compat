@@ -3,7 +3,8 @@ from pathlib import Path
 
 from slurm_api_compat.config import Settings
 from slurm_api_compat.metrics import MetricsRegistry
-from slurm_api_compat.persistence.repository import JobRepository, create_schema
+from slurm_api_compat.persistence.database import create_schema
+from slurm_api_compat.persistence.repository import JobRepository
 from slurm_api_compat.slurm.command_runner import CommandRunner
 from slurm_api_compat.slurm.sbatch import SbatchAdapter
 from slurm_api_compat.slurm.scancel import ScancelAdapter

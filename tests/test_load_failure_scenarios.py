@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 
 from slurm_api_compat.domain.states import JobState
-from slurm_api_compat.persistence.repository import JobCreate, JobRepository, create_schema
+from slurm_api_compat.persistence.database import create_schema
+from slurm_api_compat.persistence.repository import JobCreate, JobRepository
 from slurm_api_compat.workers import SubmitWorker
 from tests.fakes import CountingSbatchAdapter, FakeClock
 

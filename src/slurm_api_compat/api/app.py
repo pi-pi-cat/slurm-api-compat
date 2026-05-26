@@ -5,7 +5,8 @@ from fastapi import FastAPI
 from slurm_api_compat.api.routes import register_routes
 from slurm_api_compat.config import Settings
 from slurm_api_compat.metrics import MetricsRegistry
-from slurm_api_compat.persistence.repository import JobRepository, create_schema
+from slurm_api_compat.persistence.database import create_schema
+from slurm_api_compat.persistence.repository import JobRepository
 
 
 def create_app(

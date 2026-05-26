@@ -6,11 +6,10 @@ from uuid import uuid4
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import StaticPool
 
 from slurm_api_compat.domain.states import JobState
-from slurm_api_compat.persistence.models import Base, Job, utc_now
+from slurm_api_compat.persistence.database import create_engine, create_sessionmaker
+from slurm_api_compat.persistence.models import Job, utc_now
 
 
 @dataclass(frozen=True)
@@ -22,14 +21,8 @@ class JobCreate:
 
 class JobRepository:
     def __init__(self, database_url: str) -> None:
-        engine_kwargs: dict[str, Any] = {}
-        if database_url == "sqlite+aiosqlite:///:memory:":
-            engine_kwargs = {
-                "connect_args": {"check_same_thread": False},
-                "poolclass": StaticPool,
-            }
-        self.engine = create_async_engine(database_url, **engine_kwargs)
-        self._sessionmaker = async_sessionmaker(self.engine, expire_on_commit=False)
+        self.engine = create_engine(database_url)
+        self._sessionmaker = create_sessionmaker(self.engine)
         self._claim_lock = asyncio.Lock()
 
     async def create_job(self, job: JobCreate) -> Job:
@@ -158,16 +151,6 @@ class JobRepository:
             await session.commit()
             return job
 
-    async def mark_cancel_requested(self, compat_job_id: str) -> Job | None:
-        async with self._sessionmaker() as session:
-            job = await session.get(Job, compat_job_id)
-            if job is None:
-                return None
-            job.cancel_requested = True
-            job.updated_at = utc_now()
-            await session.commit()
-            return job
-
     async def cancel_job(self, job_id: str) -> Job | None:
         async with self._sessionmaker() as session:
             job = await session.get(Job, job_id)
@@ -185,11 +168,3 @@ class JobRepository:
             job.updated_at = utc_now()
             await session.commit()
             return job
-
-    async def cancel_queued_job(self, compat_job_id: str) -> Job | None:
-        return await self.cancel_job(compat_job_id)
-
-
-async def create_schema(engine: AsyncEngine) -> None:
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)

@@ -5,7 +5,8 @@ import pytest
 
 from slurm_api_compat.config import Settings
 from slurm_api_compat.domain.states import JobState
-from slurm_api_compat.persistence.repository import JobCreate, JobRepository, create_schema
+from slurm_api_compat.persistence.database import create_schema
+from slurm_api_compat.persistence.repository import JobCreate, JobRepository
 from slurm_api_compat.runtime.worker import WorkerRuntime
 from tests.fakes import FakeSbatchAdapter, FakeScancelAdapter
 

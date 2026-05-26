@@ -6,7 +6,8 @@ import pytest
 from sqlalchemy import update
 
 from slurm_api_compat.persistence.models import Job
-from slurm_api_compat.persistence.repository import JobCreate, JobRepository, create_schema
+from slurm_api_compat.persistence.database import create_schema
+from slurm_api_compat.persistence.repository import JobCreate, JobRepository
 
 
 @pytest.fixture

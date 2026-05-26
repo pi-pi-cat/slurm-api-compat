@@ -53,7 +53,7 @@ async def test_cancel_terminal_job_is_idempotent(
     create_queued_job: Callable[..., Awaitable[str]],
 ) -> None:
     compat_job_id = await create_queued_job()
-    await repository.cancel_queued_job(compat_job_id)
+    await repository.cancel_job(compat_job_id)
     client = TestClient(create_app(repository=repository))
 
     first = client.post(f"/jobs/{compat_job_id}/cancel")
