@@ -6,8 +6,8 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from slurm_api_compat.config import load_settings
-from slurm_api_compat.persistence.models import Base
+from app.core.config import load_settings
+from app.models.job import Base
 
 
 config = context.config
@@ -20,7 +20,7 @@ target_metadata = Base.metadata
 def get_database_url() -> str:
     database_url = load_settings().database_url
     if database_url is None:
-        raise RuntimeError("DATABASE_URL is required to run migrations")
+        raise RuntimeError("SLURM_COMPAT_DATABASE_URL is required to run migrations")
     return database_url
 
 

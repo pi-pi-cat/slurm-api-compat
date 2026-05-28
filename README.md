@@ -13,36 +13,37 @@ Important note: the service must support both versions through runtime capabilit
 
 Read in this order:
 
-1. [01-context-and-requirements.md](01-context-and-requirements.md)
-2. [02-architecture-blueprint.md](02-architecture-blueprint.md)
-3. [03-api-contract.md](03-api-contract.md)
-4. [04-state-machine-and-reliability.md](04-state-machine-and-reliability.md)
-5. [05-slurm-command-strategy.md](05-slurm-command-strategy.md)
-6. [06-implementation-plan.md](06-implementation-plan.md)
-7. [07-ai-implementation-prompt.md](07-ai-implementation-prompt.md)
+1. [01-context-and-requirements.md](docs/slurm-api-compat/01-context-and-requirements.md)
+2. [02-architecture-blueprint.md](docs/slurm-api-compat/02-architecture-blueprint.md)
+3. [03-api-contract.md](docs/slurm-api-compat/03-api-contract.md)
+4. [04-state-machine-and-reliability.md](docs/slurm-api-compat/04-state-machine-and-reliability.md)
+5. [05-slurm-command-strategy.md](docs/slurm-api-compat/05-slurm-command-strategy.md)
+6. [06-implementation-plan.md](docs/slurm-api-compat/06-implementation-plan.md)
+7. [07-ai-implementation-prompt.md](docs/slurm-api-compat/07-ai-implementation-prompt.md)
 
 Primary implementation rule: keep the first version small. Implement only the submit/query/cancel subset JMS actually uses.
 
 ## Runtime Commands
 
-Set `DATABASE_URL` before running the service. Production deployments should run
-the Alembic migration before starting API or worker processes:
+Set `SLURM_COMPAT_DATABASE_URL` before running the service. Production
+deployments should run the Alembic migration before starting API or worker
+processes:
 
 ```bash
 slurm-api-compat-migrate
-uvicorn slurm_api_compat.main:app
+uvicorn main:app
 slurm-api-compat-worker
 ```
 
-For local smoke tests only, `AUTO_CREATE_SCHEMA=true` lets the API and worker
-create the schema at startup. Leave it disabled in production so schema changes
-go through migrations.
+For local smoke tests only, `SLURM_COMPAT_AUTO_CREATE_SCHEMA=true` lets the API
+and worker create the schema at startup. Leave it disabled in production so
+schema changes go through migrations.
 
 Useful worker settings:
 
 ```text
-SUBMIT_QPS
-WORKER_POLL_INTERVAL_SECONDS
-COMMAND_TIMEOUT_SECONDS
-SCRIPT_SPOOL_DIR
+SLURM_COMPAT_SUBMIT_QPS
+SLURM_COMPAT_WORKER_POLL_INTERVAL_SECONDS
+SLURM_COMPAT_COMMAND_TIMEOUT_SECONDS
+SLURM_COMPAT_SCRIPT_SPOOL_DIR
 ```

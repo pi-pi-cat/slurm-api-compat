@@ -1,0 +1,2 @@
+class SlurmCompatError(Exception):
+    pass
