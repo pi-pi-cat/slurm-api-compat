@@ -15,9 +15,7 @@ def test_alembic_configuration_exists() -> None:
 
 
 def test_initial_jobs_migration_defines_required_table_and_indexes() -> None:
-    migration_files = sorted(Path("migrations/versions").glob("*.py"))
-    assert len(migration_files) == 1
-    migration = migration_files[0].read_text()
+    migration = Path("migrations/versions/20260526_0001_create_jobs.py").read_text()
 
     assert "op.create_table(" in migration
     assert "\"jobs\"" in migration
@@ -28,6 +26,17 @@ def test_initial_jobs_migration_defines_required_table_and_indexes() -> None:
     assert "ix_jobs_slurm_job_id" in migration
     assert "ix_jobs_state_created_at" in migration
     assert "ix_jobs_jms_job_id" in migration
+    assert "slurm_rest_job_id" not in migration
+
+
+def test_slurm_rest_job_id_migration_adds_column_and_index() -> None:
+    migration = Path("migrations/versions/20260529_0002_add_slurm_rest_job_id.py").read_text()
+
+    assert 'down_revision: str | None = "20260526_0001"' in migration
+    assert 'op.add_column("jobs"' in migration
+    assert '"slurm_rest_job_id"' in migration
+    assert "ix_jobs_slurm_rest_job_id" in migration
+    assert "unique=True" in migration
 
 
 def test_migration_console_script_is_declared() -> None:
@@ -58,3 +67,4 @@ def test_migration_cli_upgrades_database(monkeypatch, tmp_path: Path) -> None:
     assert exit_code == 0
     assert not any("path_separator" in str(warning.message) for warning in recorded_warnings)
     assert "jobs" in inspector.get_table_names()
+    assert "slurm_rest_job_id" in {column["name"] for column in inspector.get_columns("jobs")}

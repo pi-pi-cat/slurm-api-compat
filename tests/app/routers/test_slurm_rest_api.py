@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi.testclient import TestClient
 import pytest
 
@@ -10,8 +12,20 @@ from app.schemas.slurm_rest import (
     submit_accepted_response,
 )
 from app.schemas.slurm_rest_mapping import to_submit_payload
+from app.services.slurm_rest_service import SlurmRestService
 from app.models.job import Job
 from domain.states import JobState
+from slurm.query import QueryResult, QueryStatus, SlurmJobSnapshot
+
+
+class FakeQueryService:
+    def __init__(self, result: QueryResult) -> None:
+        self.result = result
+        self.calls: list[str] = []
+
+    async def query(self, job_id: str) -> QueryResult:
+        self.calls.append(job_id)
+        return self.result
 
 
 def test_slurm_submit_request_maps_to_worker_payload() -> None:
@@ -156,6 +170,32 @@ async def test_slurm_rest_submit_replay_returns_same_virtual_job_id(
 
 
 @pytest.mark.asyncio
+async def test_slurm_rest_concurrent_submits_retry_virtual_job_id_collision(
+    repository: JobRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = SlurmRestService(repository)
+    original_next = repository.next_slurm_rest_job_id
+    first_call_waiting = asyncio.Event()
+
+    async def slow_next_slurm_rest_job_id() -> int:
+        job_id = await original_next()
+        if not first_call_waiting.is_set():
+            first_call_waiting.set()
+            await asyncio.sleep(0.05)
+        return job_id
+
+    monkeypatch.setattr(repository, "next_slurm_rest_job_id", slow_next_slurm_rest_job_id)
+
+    responses = await asyncio.gather(
+        service.submit_job(_slurm_submit_request("first"), "slurm-rest:first"),
+        service.submit_job(_slurm_submit_request("second"), "slurm-rest:second"),
+    )
+
+    assert sorted(response["job_id"] for response in responses) == [1000001, 1000002]
+
+
+@pytest.mark.asyncio
 async def test_slurm_rest_query_queued_job_returns_pending(
     repository: JobRepository,
 ) -> None:
@@ -173,6 +213,31 @@ async def test_slurm_rest_query_queued_job_returns_pending(
     assert body["jobs"][0]["name"] == "demo"
     assert "compat_job_id" not in body["jobs"][0]
     assert "slurm_job_id" not in body["jobs"][0]
+
+
+@pytest.mark.asyncio
+async def test_slurm_rest_query_bound_job_uses_fallback_state(
+    repository: JobRepository,
+) -> None:
+    submit_client = TestClient(create_app(repository=repository))
+    submit = submit_client.post("/slurm/v0.0.39/job/submit", json=_slurm_submit_payload()).json()
+    stored = await repository.get_by_slurm_rest_job_id(submit["job_id"])
+    assert stored is not None
+    await repository.bind_slurm_job(stored.compat_job_id, "12345")
+    query_service = FakeQueryService(
+        QueryResult(
+            QueryStatus.SUCCESS,
+            SlurmJobSnapshot(slurm_job_id="12345", state="COMPLETED"),
+        )
+    )
+    client = TestClient(create_app(repository=repository, query_service=query_service))
+
+    response = client.get(f"/slurm/v0.0.39/job/{submit['job_id']}")
+
+    assert response.status_code == 200
+    assert response.json()["jobs"][0]["job_id"] == submit["job_id"]
+    assert response.json()["jobs"][0]["job_state"] == "COMPLETED"
+    assert query_service.calls == ["12345"]
 
 
 @pytest.mark.asyncio
@@ -199,6 +264,13 @@ def test_slurm_rest_missing_job_returns_slurm_error() -> None:
 
     assert response.status_code == 404
     assert response.json()["errors"][0]["error"] == "job not found"
+
+
+def _slurm_submit_request(name: str) -> SlurmSubmitRequest:
+    return SlurmSubmitRequest(
+        script=f"#!/bin/bash\necho {name}\n",
+        job={"name": name},
+    )
 
 
 def _slurm_submit_payload() -> dict[str, object]:

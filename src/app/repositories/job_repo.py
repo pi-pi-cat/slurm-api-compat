@@ -35,6 +35,7 @@ class JobRepository(SlurmRestJobIdMixin):
         self.engine = engine
         self._sessionmaker = sessionmaker
         self._claim_lock = asyncio.Lock()
+        self._slurm_rest_id_lock = asyncio.Lock()
 
     async def create_job(self, job: JobCreate) -> Job | None:
         row = new_job_row(job)

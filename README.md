@@ -332,6 +332,7 @@ tests/integration/
 |---|---|
 | `migrations/env.py` | Alembic 运行环境，读取 `SLURM_COMPAT_`/配置文件里的数据库地址并执行异步迁移。 |
 | `migrations/versions/20260526_0001_create_jobs.py` | 初始 migration，创建 `jobs` 表、唯一约束和查询索引。 |
+| `migrations/versions/20260529_0002_add_slurm_rest_job_id.py` | 为 Slurm REST 兼容接口增加虚拟整数 job ID 列和唯一索引。 |
 
 ### 应用源码
 
@@ -358,12 +359,16 @@ tests/integration/
 | `src/app/repositories/job_queries.py` | SQL 查询构造函数，集中定义按 Slurm ID、幂等键、队列状态、取消状态等查询。 |
 | `src/app/repositories/job_mutations.py` | ORM 行状态变更函数，集中处理 claim、绑定 Slurm ID、状态更新和取消迁移。 |
 | `src/app/repositories/job_repo.py` | `JobRepository`，封装所有数据库读写和事务边界。 |
-| `src/app/routers/__init__.py` | 导出 FastAPI job router。 |
+| `src/app/routers/__init__.py` | 导出 FastAPI job router 和 Slurm REST 兼容 router。 |
 | `src/app/routers/job.py` | HTTP 路由层，暴露健康检查、指标、提交、查询、取消、Slurm 绑定查询。 |
+| `src/app/routers/slurm_rest.py` | Slurm REST `v0.0.39` 兼容路由，暴露 submit/query/cancel 子集。 |
 | `src/app/schemas/__init__.py` | API schema 包导出入口。 |
 | `src/app/schemas/job.py` | Pydantic 请求/响应模型，定义提交、查询、取消、绑定查询的数据形状。 |
+| `src/app/schemas/slurm_rest.py` | Slurm REST 兼容响应构造和本地作业状态映射。 |
+| `src/app/schemas/slurm_rest_mapping.py` | 把 Slurm REST submit body 映射成现有 worker 可消费的 payload。 |
 | `src/app/services/__init__.py` | service 包导出入口。 |
 | `src/app/services/job_service.py` | 作业应用服务，组合 repository 并把 ORM 结果转换为 API response。 |
+| `src/app/services/slurm_rest_service.py` | Slurm REST 提交应用服务，分配虚拟 job ID 并创建本地队列作业。 |
 | `src/domain/__init__.py` | domain 包导出入口。 |
 | `src/domain/states.py` | 作业状态枚举和取消状态转换规则。 |
 | `src/runtime/__init__.py` | runtime 包导出入口。 |
@@ -390,6 +395,7 @@ tests/integration/
 | `tests/app/routers/test_cancel_api.py` | 测试取消 API 对 queued、submitted、terminal、missing 作业的行为。 |
 | `tests/app/routers/test_health.py` | 测试 `/healthz` 健康检查。 |
 | `tests/app/routers/test_query_api.py` | 测试查询 API、Slurm ID 反查、绑定查询和 fallback 失败时的本地 stale 响应。 |
+| `tests/app/routers/test_slurm_rest_api.py` | 测试 Slurm REST 兼容 submit/query/cancel 响应和虚拟 job ID 行为。 |
 | `tests/app/routers/test_submit_api.py` | 测试提交 API 的持久化、幂等重放、唯一约束冲突和不直接调用 Slurm。 |
 | `tests/docs/test_readme_runtime_docs.py` | 测试 README 是否记录运行命令、回调 comment 契约和当前文件作用。 |
 | `tests/domain/test_states.py` | 测试取消状态转换纯函数。 |

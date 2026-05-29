@@ -5,7 +5,8 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
-from app.deps import get_repository
+from app.deps import get_query_service, get_repository
+from app.services.job_service import JobService
 from app.services.slurm_rest_service import SlurmRestService
 from app.schemas.slurm_rest import (
     SlurmSubmitRequest,
@@ -32,13 +33,17 @@ async def submit_slurm_job(
 async def get_slurm_job(
     job_id: int,
     repository=Depends(get_repository),
+    query_service=Depends(get_query_service),
 ) -> dict[str, Any] | JSONResponse:
     if repository is None:
         return _slurm_error("job not found", 404)
     job = await repository.get_by_slurm_rest_job_id(job_id)
     if job is None:
         return _slurm_error("job not found", 404)
-    return job_query_response(job)
+    query_response = None
+    if job.slurm_job_id is not None and query_service is not None:
+        query_response = await JobService(repository).get_job(job.compat_job_id, query_service)
+    return job_query_response(job, query_response)
 
 
 @router.delete("/job/{job_id}", response_model=None)
