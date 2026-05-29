@@ -127,7 +127,5 @@ def _slurm_job_state(state: JobState) -> str:
             return "RUNNING"
         case JobState.CANCELLED:
             return "CANCELLED"
-        case JobState.FAILED_TO_SUBMIT | JobState.FAILED:
+        case JobState.FAILED_TO_SUBMIT:
             return "FAILED"
-        case JobState.COMPLETED:
-            return "COMPLETED"

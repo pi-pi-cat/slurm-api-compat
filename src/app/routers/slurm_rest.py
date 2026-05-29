@@ -53,7 +53,9 @@ async def cancel_slurm_job(
 ) -> dict[str, Any] | JSONResponse:
     if repository is None:
         return _slurm_error("job not found", 404)
-    job = await repository.cancel_job(str(job_id))
+    job = await repository.get_by_slurm_rest_job_id(job_id)
+    if job is not None:
+        job = await repository.cancel_job(job.compat_job_id)
     if job is None:
         return _slurm_error("job not found", 404)
     return empty_success_response()

@@ -1,4 +1,6 @@
 import asyncio
+import ast
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 import pytest
@@ -130,6 +132,20 @@ def test_empty_success_response_matches_slurm_cancel_shape() -> None:
     assert response["warnings"] == []
 
 
+def test_slurm_rest_state_mapping_uses_existing_job_states() -> None:
+    tree = ast.parse(Path("src/app/schemas/slurm_rest.py").read_text())
+    referenced_states = {
+        node.attr
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "JobState"
+    }
+    defined_states = {state.name for state in JobState}
+
+    assert referenced_states <= defined_states
+
+
 @pytest.mark.asyncio
 async def test_slurm_rest_submit_persists_job_and_returns_virtual_job_id(
     repository: JobRepository,
@@ -196,6 +212,33 @@ async def test_slurm_rest_concurrent_submits_retry_virtual_job_id_collision(
 
 
 @pytest.mark.asyncio
+async def test_slurm_rest_submit_retries_after_virtual_job_id_conflict(
+    repository: JobRepository,
+    build_job,
+) -> None:
+    existing = await repository.create_job(
+        build_job(idempotency_key="existing", slurm_rest_job_id=1000001)
+    )
+    assert existing is not None
+    service = SlurmRestService(repository)
+    calls = 0
+
+    async def conflicting_then_next_job_id() -> int:
+        nonlocal calls
+        calls += 1
+        return 1000001 if calls == 1 else 1000002
+
+    repository.next_slurm_rest_job_id = conflicting_then_next_job_id
+
+    response = await service.submit_job(
+        _slurm_submit_request("new"),
+        "slurm-rest:new",
+    )
+
+    assert response["job_id"] == 1000002
+
+
+@pytest.mark.asyncio
 async def test_slurm_rest_query_queued_job_returns_pending(
     repository: JobRepository,
 ) -> None:
@@ -255,6 +298,28 @@ async def test_slurm_rest_cancel_returns_slurm_empty_success(
     stored = await repository.get_by_slurm_rest_job_id(submit["job_id"])
     assert stored is not None
     assert stored.state == JobState.CANCELLED
+
+
+@pytest.mark.asyncio
+async def test_slurm_rest_cancel_uses_virtual_job_id_not_real_slurm_id(
+    repository: JobRepository,
+    build_job,
+) -> None:
+    other = await repository.create_job(build_job(idempotency_key="other"))
+    assert other is not None
+    await repository.bind_slurm_job(other.compat_job_id, "1000001")
+    client = TestClient(create_app(repository=repository))
+    submit = client.post("/slurm/v0.0.39/job/submit", json=_slurm_submit_payload()).json()
+
+    response = client.delete(f"/slurm/v0.0.39/job/{submit['job_id']}")
+
+    target = await repository.get_by_slurm_rest_job_id(submit["job_id"])
+    untouched = await repository.get_by_compat_job_id(other.compat_job_id)
+    assert response.status_code == 200
+    assert target is not None
+    assert target.state == JobState.CANCELLED
+    assert untouched is not None
+    assert untouched.state == JobState.SUBMITTED
 
 
 def test_slurm_rest_missing_job_returns_slurm_error() -> None:

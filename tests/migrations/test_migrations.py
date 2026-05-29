@@ -1,3 +1,4 @@
+import importlib
 from pathlib import Path
 import tomllib
 import warnings
@@ -5,6 +6,10 @@ import warnings
 import sqlalchemy as sa
 
 import migrate_main
+
+rest_job_id_migration = importlib.import_module(
+    "migrations.versions.20260529_0002_add_slurm_rest_job_id"
+)
 
 
 def test_alembic_configuration_exists() -> None:
@@ -39,6 +44,35 @@ def test_slurm_rest_job_id_migration_adds_column_and_index() -> None:
     assert "unique=True" in migration
 
 
+def test_slurm_rest_job_id_migration_tolerates_existing_column_and_index(
+    monkeypatch,
+) -> None:
+    existing_columns = [{"name": "slurm_rest_job_id"}]
+    existing_indexes = [{"name": "ix_jobs_slurm_rest_job_id"}]
+    calls: list[str] = []
+
+    monkeypatch.setattr(
+        rest_job_id_migration.sa,
+        "inspect",
+        lambda _bind: _FakeInspector(existing_columns, existing_indexes),
+    )
+    monkeypatch.setattr(rest_job_id_migration.op, "get_bind", lambda: object())
+    monkeypatch.setattr(
+        rest_job_id_migration.op,
+        "add_column",
+        lambda *_args, **_kwargs: calls.append("add_column"),
+    )
+    monkeypatch.setattr(
+        rest_job_id_migration.op,
+        "create_index",
+        lambda *_args, **_kwargs: calls.append("create_index"),
+    )
+
+    rest_job_id_migration.upgrade()
+
+    assert calls == []
+
+
 def test_migration_console_script_is_declared() -> None:
     pyproject = tomllib.loads(Path("pyproject.toml").read_text())
 
@@ -68,3 +102,15 @@ def test_migration_cli_upgrades_database(monkeypatch, tmp_path: Path) -> None:
     assert not any("path_separator" in str(warning.message) for warning in recorded_warnings)
     assert "jobs" in inspector.get_table_names()
     assert "slurm_rest_job_id" in {column["name"] for column in inspector.get_columns("jobs")}
+
+
+class _FakeInspector:
+    def __init__(self, columns: list[dict[str, str]], indexes: list[dict[str, str]]) -> None:
+        self._columns = columns
+        self._indexes = indexes
+
+    def get_columns(self, _table_name: str) -> list[dict[str, str]]:
+        return self._columns
+
+    def get_indexes(self, _table_name: str) -> list[dict[str, str]]:
+        return self._indexes
