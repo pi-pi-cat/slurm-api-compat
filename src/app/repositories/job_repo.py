@@ -16,15 +16,17 @@ from app.repositories.job_mutations import (
 from app.repositories.job_queries import (
     cancel_requested_jobs_query,
     job_by_idempotency_key_query,
+    job_by_slurm_rest_id_query,
     job_by_slurm_id_query,
     queued_jobs_query,
     stale_submitting_update,
 )
 from app.repositories.job_records import JobCreate
+from app.repositories.job_rest_ids import SlurmRestJobIdMixin
 from domain.states import JobState, apply_cancel_transition
 
 
-class JobRepository:
+class JobRepository(SlurmRestJobIdMixin):
     def __init__(
         self,
         engine: AsyncEngine,
@@ -126,6 +128,9 @@ class JobRepository:
             job = await session.get(Job, job_id)
             if job is None:
                 result = await session.execute(job_by_slurm_id_query(job_id))
+                job = result.scalar_one_or_none()
+            if job is None and job_id.isdigit():
+                result = await session.execute(job_by_slurm_rest_id_query(int(job_id)))
                 job = result.scalar_one_or_none()
             if job is None:
                 return None

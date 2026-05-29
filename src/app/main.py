@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from app.core.config import Settings
 from app.core.database import create_job_repository, create_schema
 from app.repositories.job_repo import JobRepository
-from app.routers import job_router
+from app.routers import job_router, slurm_rest_router
 from metrics import MetricsRegistry
 
 
@@ -30,4 +30,5 @@ def create_app(
     app.state.settings = settings or Settings()
     app.state.query_service = query_service
     app.include_router(job_router)
+    app.include_router(slurm_rest_router)
     return app

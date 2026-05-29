@@ -10,6 +10,7 @@ def new_job_row(job: JobCreate) -> Job:
         compat_job_id=f"cjob_{uuid4().hex}",
         jms_job_id=job.jms_job_id,
         idempotency_key=job.idempotency_key,
+        slurm_rest_job_id=job.slurm_rest_job_id,
         state=JobState.SUBMIT_QUEUED,
         submit_payload=job.submit_payload,
     )

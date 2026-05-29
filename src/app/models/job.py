@@ -19,6 +19,7 @@ class Job(Base):
     __tablename__ = "jobs"
     __table_args__ = (
         Index("ix_jobs_slurm_job_id", "slurm_job_id"),
+        Index("ix_jobs_slurm_rest_job_id", "slurm_rest_job_id", unique=True),
         Index("ix_jobs_state_created_at", "state", "created_at"),
         Index("ix_jobs_jms_job_id", "jms_job_id"),
     )
@@ -26,6 +27,7 @@ class Job(Base):
     compat_job_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     jms_job_id: Mapped[str | None] = mapped_column(String(255), default=None)
     idempotency_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    slurm_rest_job_id: Mapped[int | None] = mapped_column(Integer, default=None)
     slurm_job_id: Mapped[str | None] = mapped_column(String(64), default=None)
     state: Mapped[JobState] = mapped_column(Enum(JobState, native_enum=False), nullable=False)
     submit_payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)

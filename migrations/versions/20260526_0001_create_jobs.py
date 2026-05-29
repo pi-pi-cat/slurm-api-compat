@@ -23,6 +23,7 @@ def upgrade() -> None:
         sa.Column("compat_job_id", sa.String(length=64), nullable=False),
         sa.Column("jms_job_id", sa.String(length=255), nullable=True),
         sa.Column("idempotency_key", sa.String(length=255), nullable=False),
+        sa.Column("slurm_rest_job_id", sa.Integer(), nullable=True),
         sa.Column("slurm_job_id", sa.String(length=64), nullable=True),
         sa.Column("state", sa.String(length=64), nullable=False),
         sa.Column("submit_payload", sa.JSON(), nullable=False),
@@ -37,6 +38,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("compat_job_id"),
         sa.UniqueConstraint("idempotency_key"),
     )
+    op.create_index("ix_jobs_slurm_rest_job_id", "jobs", ["slurm_rest_job_id"], unique=True)
     op.create_index("ix_jobs_slurm_job_id", "jobs", ["slurm_job_id"])
     op.create_index("ix_jobs_state_created_at", "jobs", ["state", "created_at"])
     op.create_index("ix_jobs_jms_job_id", "jobs", ["jms_job_id"])
@@ -46,4 +48,5 @@ def downgrade() -> None:
     op.drop_index("ix_jobs_jms_job_id", table_name="jobs")
     op.drop_index("ix_jobs_state_created_at", table_name="jobs")
     op.drop_index("ix_jobs_slurm_job_id", table_name="jobs")
+    op.drop_index("ix_jobs_slurm_rest_job_id", table_name="jobs")
     op.drop_table("jobs")

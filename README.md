@@ -40,6 +40,9 @@ compat_job_id -> slurm_job_id
 - `POST /jobs`：接受提交请求，写入持久化队列，返回 `compat_job_id`。
 - `GET /jobs/{job_id}`：按 `compat_job_id` 或已绑定的 `slurm_job_id` 查询作业。
 - `POST /jobs/{job_id}/cancel`：幂等取消作业，支持 queued/submitting/submitted 等状态。
+- `POST /slurm/v0.0.39/job/submit`：Slurm REST 兼容提交接口，接受 `{script, job}`，返回 Slurm 风格 `job_id`。
+- `GET /slurm/v0.0.39/job/{job_id}`：Slurm REST 兼容查询接口，按 compat 生成的虚拟整数 `job_id` 查询。
+- `DELETE /slurm/v0.0.39/job/{job_id}`：Slurm REST 兼容取消接口，按 compat 生成的虚拟整数 `job_id` 取消。
 - `GET /healthz`：健康检查。
 - `GET /metrics`：导出简单文本指标。
 - worker 进程：轮询待处理作业，执行受控 Slurm 命令。
@@ -125,7 +128,73 @@ script_spool_dir
 
 ## API 示例
 
+JMS 推荐使用 Slurm REST 兼容接口。请求和响应尽量保持 Slurm `v0.0.39` 形状，JMS 只需要把 Slurm API 的 base URL 换到 compat。
+
 提交作业：
+
+```bash
+curl -X POST http://127.0.0.1:8000/slurm/v0.0.39/job/submit \
+  -H 'content-type: application/json' \
+  -d '{
+    "script": "#!/bin/bash\necho hello\n",
+    "job": {
+      "name": "demo",
+      "partition": "debug",
+      "standard_output": "/tmp/job-%j.out",
+      "standard_error": "/tmp/job-%j.err"
+    }
+  }'
+```
+
+典型响应：
+
+```json
+{
+  "meta": {
+    "plugin": {
+      "type": "openapi/v0.0.39",
+      "name": "Slurm OpenAPI v0.0.39",
+      "data_parser": "v0.0.39"
+    },
+    "Slurm": {
+      "version": {
+        "major": 23,
+        "minor": 2,
+        "micro": 8
+      },
+      "release": "23.02.8"
+    }
+  },
+  "errors": [],
+  "warnings": [],
+  "result": {
+    "job_id": 1000001,
+    "step_id": "batch",
+    "error_code": 0,
+    "error": "No error",
+    "job_submit_user_msg": ""
+  },
+  "job_id": 1000001,
+  "step_id": "batch",
+  "job_submit_user_msg": ""
+}
+```
+
+这里的 `job_id` 是 compat 生成的虚拟整数 ID，不是真实 Slurm job ID。后台 worker 真正 `sbatch` 成功后，compat 会在内部维护虚拟 `job_id` 到真实 `slurm_job_id` 的绑定。
+
+查询：
+
+```bash
+curl http://127.0.0.1:8000/slurm/v0.0.39/job/1000001
+```
+
+取消：
+
+```bash
+curl -X DELETE http://127.0.0.1:8000/slurm/v0.0.39/job/1000001
+```
+
+内部调试接口仍然保留：
 
 ```bash
 curl -X POST http://127.0.0.1:8000/jobs \
@@ -174,18 +243,6 @@ esac
 ```
 
 compat 自己仍然持久维护 `compat_job_id -> slurm_job_id` 映射。查询 `/jobs/{compat_job_id}` 时，compat 会使用内部映射找到真实 `slurm_job_id`，再按受控策略查询 Slurm 或返回本地状态。
-
-查询：
-
-```bash
-curl http://127.0.0.1:8000/jobs/cjob_...
-```
-
-取消：
-
-```bash
-curl -X POST http://127.0.0.1:8000/jobs/cjob_.../cancel
-```
 
 ## 状态模型
 

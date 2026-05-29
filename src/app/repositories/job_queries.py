@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.models.job import Job, utc_now
 from domain.states import JobState
@@ -10,8 +10,16 @@ def job_by_slurm_id_query(slurm_job_id: str):
     return select(Job).where(Job.slurm_job_id == slurm_job_id)
 
 
+def job_by_slurm_rest_id_query(slurm_rest_job_id: int):
+    return select(Job).where(Job.slurm_rest_job_id == slurm_rest_job_id)
+
+
 def job_by_idempotency_key_query(idempotency_key: str):
     return select(Job).where(Job.idempotency_key == idempotency_key)
+
+
+def max_slurm_rest_job_id_query():
+    return select(func.max(Job.slurm_rest_job_id))
 
 
 def queued_jobs_query(limit: int):

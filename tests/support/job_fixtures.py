@@ -22,11 +22,13 @@ def build_job() -> Callable[..., JobCreate]:
     def _build_job(
         idempotency_key: str = "idem-1",
         jms_job_id: str | None = "jms-1",
+        slurm_rest_job_id: int | None = None,
         submit_payload: dict[str, Any] | None = None,
     ) -> JobCreate:
         return JobCreate(
             idempotency_key=idempotency_key,
             jms_job_id=jms_job_id,
+            slurm_rest_job_id=slurm_rest_job_id,
             submit_payload=submit_payload or _submit_payload(idempotency_key),
         )
 
