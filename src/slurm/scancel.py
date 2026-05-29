@@ -29,6 +29,7 @@ class ScancelAdapter:
         self._timeout_seconds = timeout_seconds
 
     async def cancel(self, slurm_job_id: str) -> ScancelResult:
+        """执行 scancel，并把命令结果映射为可重试的取消状态。"""
         result = await self._runner.run(
             [SlurmCommand.SCANCEL.value, slurm_job_id],
             self._timeout_seconds,

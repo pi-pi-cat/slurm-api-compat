@@ -16,6 +16,7 @@ def new_job_row(job: JobCreate) -> Job:
 
 
 def mark_claimed(jobs: list[Job]) -> list[Job]:
+    """把已领取的 queued 作业原地标记为 submitting，并记录一次提交尝试。"""
     now = utc_now()
     for job in jobs:
         job.state = JobState.SUBMITTING
@@ -25,6 +26,7 @@ def mark_claimed(jobs: list[Job]) -> list[Job]:
 
 
 def bind_slurm_id(job: Job, slurm_job_id: str) -> None:
+    """把 compat 作业绑定到真实 Slurm ID，若期间收到取消请求则直接转入取消队列。"""
     now = utc_now()
     job.slurm_job_id = slurm_job_id
     job.state = JobState.CANCEL_REQUESTED if job.cancel_requested else JobState.SUBMITTED

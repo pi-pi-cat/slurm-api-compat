@@ -34,6 +34,46 @@ def test_load_settings_reads_prefixed_runtime_values(monkeypatch) -> None:
     assert settings.auto_create_schema is True
 
 
+def test_load_settings_reads_app_properties(monkeypatch, tmp_path: Path) -> None:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "app.properities").write_text(
+        "\n".join(
+            [
+                "database_url=sqlite+aiosqlite:///from-file.db",
+                "submit_qps=4.5",
+                "auto_create_schema=true",
+                "script_spool_dir=/tmp/slurm-spool",
+            ]
+        )
+    )
+    monkeypatch.chdir(tmp_path)
+
+    settings = load_settings()
+
+    assert settings.database_url == "sqlite+aiosqlite:///from-file.db"
+    assert settings.submit_qps == 4.5
+    assert settings.auto_create_schema is True
+    assert settings.script_spool_dir == "/tmp/slurm-spool"
+
+
+def test_load_settings_uses_defaults_when_app_properties_omits_values(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "app.properities").write_text("database_url=\n")
+    monkeypatch.chdir(tmp_path)
+
+    settings = load_settings()
+
+    assert settings.database_url is None
+    assert settings.worker_poll_interval_seconds == 1.0
+    assert settings.command_timeout_seconds == 30.0
+    assert settings.auto_create_schema is False
+
+
 def test_get_settings_reuses_loaded_settings(monkeypatch) -> None:
     config._settings = None
     monkeypatch.setenv("SLURM_COMPAT_DATABASE_URL", "sqlite+aiosqlite:///cached.db")

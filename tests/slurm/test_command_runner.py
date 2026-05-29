@@ -22,6 +22,20 @@ async def test_command_runner_passes_argv_without_shell_interpolation() -> None:
 
 
 @pytest.mark.asyncio
+async def test_command_runner_can_pass_stdin() -> None:
+    runner = CommandRunner()
+
+    result = await runner.run(
+        ["python", "-c", "import sys; print(sys.stdin.read().strip())"],
+        timeout_seconds=2,
+        stdin="hello from stdin\n",
+    )
+
+    assert result.exit_code == 0
+    assert result.stdout.strip() == "hello from stdin"
+
+
+@pytest.mark.asyncio
 async def test_command_runner_returns_typed_timeout_result() -> None:
     runner = CommandRunner()
 

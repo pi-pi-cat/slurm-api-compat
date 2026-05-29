@@ -100,6 +100,24 @@ Response after Slurm submission:
 
 Optional: replace polling with a callback from `slurm-api-compat` to JMS after binding. Polling is simpler for MVP.
 
+For Slurm callback scripts that only know the real Slurm job id, compat also exposes a narrow binding lookup:
+
+```text
+GET /bindings/slurm/{slurm_job_id}
+```
+
+Response:
+
+```json
+{
+  "compat_job_id": "cjob_01HX...",
+  "slurm_job_id": "12345",
+  "bound": true
+}
+```
+
+This endpoint should only translate identity. Runtime and terminal state still come from JMS callbacks or the normal query path.
+
 ## Query
 
 Purpose: return job status for a `compat_job_id` or `slurm_job_id`.

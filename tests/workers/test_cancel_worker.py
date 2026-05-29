@@ -36,6 +36,27 @@ async def test_cancel_worker_executes_scancel_for_submitted_job(
 
 
 @pytest.mark.asyncio
+async def test_cancel_worker_keeps_cancel_requested_after_scancel_failure(
+    repository: JobRepository,
+    create_queued_job: Callable[..., Awaitable[str]],
+) -> None:
+    compat_job_id = await create_queued_job()
+    await repository.bind_slurm_job(compat_job_id, "12345")
+    await repository.cancel_job(compat_job_id)
+    adapter = FakeScancelAdapter(ScancelResult(ScancelStatus.FAILED, "busy"))
+    worker = CancelWorker(job_service=JobService(repository), scancel_adapter=adapter)
+
+    processed = await worker.run_once(limit=10)
+
+    stored = await repository.get_by_compat_job_id(compat_job_id)
+    assert processed == 1
+    assert adapter.calls == ["12345"]
+    assert stored is not None
+    assert stored.state == JobState.CANCEL_REQUESTED
+    assert stored.last_error == "busy"
+
+
+@pytest.mark.asyncio
 async def test_queued_cancel_prevents_sbatch(
     repository: JobRepository,
     create_queued_job: Callable[..., Awaitable[str]],

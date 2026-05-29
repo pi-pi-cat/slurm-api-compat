@@ -59,6 +59,34 @@ async def test_query_by_slurm_job_id_resolves_bound_row(
 
 
 @pytest.mark.asyncio
+async def test_binding_by_slurm_job_id_returns_compat_id(
+    repository: JobRepository,
+    create_queued_job,
+) -> None:
+    compat_job_id = await create_queued_job()
+    await repository.bind_slurm_job(compat_job_id, "12345")
+    client = TestClient(create_app(repository=repository))
+
+    response = client.get("/bindings/slurm/12345")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "compat_job_id": compat_job_id,
+        "slurm_job_id": "12345",
+        "bound": True,
+    }
+
+
+def test_binding_by_missing_slurm_job_id_returns_404() -> None:
+    client = TestClient(create_app())
+
+    response = client.get("/bindings/slurm/12345")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "JOB_NOT_FOUND"
+
+
+@pytest.mark.asyncio
 async def test_query_bound_job_uses_fallback_when_available(
     repository: JobRepository,
     create_queued_job,

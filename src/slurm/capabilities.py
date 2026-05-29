@@ -32,6 +32,7 @@ class SlurmCapabilityProbe:
         self._timeout_seconds = timeout_seconds
 
     async def probe(self) -> SlurmCapabilities:
+        """探测当前 PATH 上 Slurm CLI 的关键能力，供启动前检查使用。"""
         sbatch_help = await self._stdout([SlurmCommand.SBATCH.value, "--help"])
         scontrol_help = await self._stdout([SlurmCommand.SCONTROL.value, "--help"])
         sacct_helpformat = await self._stdout([SlurmCommand.SACCT.value, "--helpformat"])
@@ -53,6 +54,7 @@ class SlurmCapabilityProbe:
 
 
 def parse_slurm_version(output: str) -> str | None:
+    """从 scontrol --version 输出中提取 Slurm 版本号。"""
     match = re.search(r"slurm\s+([^\s]+)", output)
     if match is None:
         return None

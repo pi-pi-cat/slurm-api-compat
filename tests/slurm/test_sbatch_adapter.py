@@ -14,6 +14,21 @@ class FakeRunner:
         return self.result
 
 
+class SequenceRunner:
+    def __init__(self, results: list[CommandResult]) -> None:
+        self.results = results
+        self.calls: list[tuple[list[str], float, str | None]] = []
+
+    async def run(
+        self,
+        argv: list[str],
+        timeout_seconds: float,
+        stdin: str | None = None,
+    ) -> CommandResult:
+        self.calls.append((argv, timeout_seconds, stdin))
+        return self.results.pop(0)
+
+
 def success(stdout: str) -> CommandResult:
     return CommandResult(argv=["sbatch"], exit_code=0, stdout=stdout, stderr="")
 
@@ -34,7 +49,7 @@ def test_build_sbatch_argv_uses_allowlisted_options() -> None:
     assert argv == [
         "sbatch",
         "--parsable",
-        "--comment=cjob_abc",
+        "--comment=compat:cjob_abc",
         "--job-name=example",
         "--partition=gpu",
         "--nodes=2",
@@ -56,6 +71,38 @@ async def test_sbatch_parses_parsable_stdout(stdout: str) -> None:
 
     assert result.status == SbatchStatus.SUCCESS
     assert result.slurm_job_id == "12345"
+
+
+@pytest.mark.asyncio
+async def test_sbatch_includes_compat_comment_by_default() -> None:
+    runner = FakeRunner(success("12345\n"))
+    adapter = SbatchAdapter(runner=runner)
+
+    await adapter.submit("cjob_1", "/tmp/job.sh", {})
+
+    argv, _timeout = runner.calls[0]
+    assert "--comment=compat:cjob_1" in argv
+
+
+@pytest.mark.asyncio
+async def test_sbatch_retries_unopenable_script_via_stdin(tmp_path) -> None:
+    script_path = tmp_path / "job.sh"
+    script_path.write_text("#!/bin/sh\necho hi\n")
+    runner = SequenceRunner(
+        [
+            CommandResult(["sbatch"], exit_code=1, stdout="", stderr="Unable to open file"),
+            success("12345\n"),
+        ]
+    )
+    adapter = SbatchAdapter(runner=runner, timeout_seconds=5)
+
+    result = await adapter.submit("cjob_1", str(script_path), {})
+
+    assert result.status == SbatchStatus.SUCCESS
+    assert result.slurm_job_id == "12345"
+    first_call, retry_call = runner.calls
+    assert first_call[0][-1] == str(script_path)
+    assert retry_call == (["sbatch", "--parsable", "--comment=compat:cjob_1"], 5, script_path.read_text())
 
 
 @pytest.mark.asyncio
@@ -110,7 +157,7 @@ async def test_sbatch_builds_allowlisted_argv_with_comment() -> None:
     assert argv == [
         "sbatch",
         "--parsable",
-        "--comment=cjob_abc",
+        "--comment=compat:cjob_abc",
         "--job-name=example",
         "--partition=gpu",
         "--nodes=2",

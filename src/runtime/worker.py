@@ -33,6 +33,7 @@ class WorkerRuntime:
         self._stop_requested = False
 
     async def run_once(self) -> int:
+        """执行一个 worker tick：先提交 queued 作业，再处理取消请求。"""
         submitted = await self._submit_worker.run_once(limit=1)
         cancelled = await self._cancel_worker.run_once(limit=10)
         return submitted + cancelled
@@ -47,6 +48,7 @@ class WorkerRuntime:
 
 
 async def create_worker_runtime(settings: Settings) -> WorkerRuntime:
+    """按运行配置组装真实 worker runtime，包括数据库和 Slurm 命令适配器。"""
     repository = create_job_repository(_required_database_url(settings))
     await _create_schema_if_enabled(repository.engine, settings)
     runner = CommandRunner()

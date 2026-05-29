@@ -3,7 +3,7 @@ from datetime import datetime
 
 from app.models.job import Job
 from app.repositories.job_repo import JobCreate, JobRepository
-from app.schemas.job import CancelResponse, QueryResponse, SubmitRequest, SubmitResponse
+from app.schemas.job import BindingResponse, CancelResponse, QueryResponse, SubmitRequest, SubmitResponse
 from domain.states import JobState
 from slurm.query import QueryResult, QueryStatus
 
@@ -13,12 +13,12 @@ class JobQueryResult:
     job: Job | None
     response: QueryResponse | None = None
 
-
 class JobService:
     def __init__(self, repository: JobRepository) -> None:
         self._repository = repository
 
     async def submit_job(self, request: SubmitRequest) -> SubmitResponse:
+        """创建本地队列作业；相同幂等键重复提交时返回原作业。"""
         existing = await self._repository.get_by_idempotency_key(request.idempotency_key)
         if existing is not None:
             return submit_response(existing, idempotent_replay=True)
@@ -56,6 +56,16 @@ class JobService:
             return local_query_response(job, stale=False)
         query_result = await query_service.query(job.slurm_job_id)
         return query_response_from_slurm(job, query_result)
+
+    async def get_binding_by_slurm_job_id(self, slurm_job_id: str) -> BindingResponse | None:
+        job = await self._repository.get_by_slurm_job_id(slurm_job_id)
+        if job is None or job.slurm_job_id is None:
+            return None
+        return BindingResponse(
+            compat_job_id=job.compat_job_id,
+            slurm_job_id=job.slurm_job_id,
+            bound=True,
+        )
 
     async def _find_job(self, job_id: str) -> Job | None:
         job = await self._repository.get_by_compat_job_id(job_id)
@@ -101,6 +111,7 @@ class JobService:
 
 
 def query_response_from_slurm(job: Job, result: QueryResult) -> QueryResponse:
+    """把真实 Slurm 查询结果转换成 JMS 可消费的查询响应。"""
     if result.status == QueryStatus.SUCCESS and result.job is not None:
         return QueryResponse(
             compat_job_id=job.compat_job_id,

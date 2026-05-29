@@ -19,6 +19,7 @@ class CancelWorker:
         self._scancel_adapter = scancel_adapter
 
     async def run_once(self, limit: int = 1) -> int:
+        """处理一批待取消作业：调用 scancel，成功后标记本地 CANCELLED。"""
         jobs = await self._job_service.find_cancel_requested_jobs(limit=limit)
         for job in jobs:
             if job.slurm_job_id is None:

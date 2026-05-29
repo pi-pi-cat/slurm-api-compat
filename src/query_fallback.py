@@ -32,6 +32,7 @@ class QueryFallbackService:
         self._lock = asyncio.Lock()
 
     async def query(self, job_id: str) -> QueryResult:
+        """先复用缓存或并发中的同 job 查询，再按 scontrol -> sacct 顺序查询。"""
         cached = self._get_cached(job_id)
         if cached is not None:
             return cached
@@ -46,6 +47,7 @@ class QueryFallbackService:
         return result
 
     async def _get_or_start_query(self, job_id: str) -> asyncio.Future[QueryResult]:
+        """保证同一个 Slurm job ID 的并发查询只启动一个真实命令。"""
         async with self._lock:
             cached = self._get_cached(job_id)
             if cached is not None:
@@ -68,6 +70,7 @@ class QueryFallbackService:
             self._cache[job_id] = (self._monotonic() + self._cache_ttl_seconds, result)
 
     async def _query_uncached(self, job_id: str) -> QueryResult:
+        """未命中缓存时先查实时队列，找不到再查历史记账。"""
         async with self._scontrol_limiter:
             result = await self._scontrol_adapter.query(job_id)
         if result.status != QueryStatus.NOT_FOUND:

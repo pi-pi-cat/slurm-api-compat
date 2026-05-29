@@ -41,6 +41,7 @@ class SubmitWorker:
         self._metrics = metrics
         self._script_spool_dir = script_spool_dir
 
+    # 处理一批已领取作业：写脚本、限速提交、再记录 sbatch 结果。
     async def run_once(self, limit: int = 1) -> int:
         jobs = await self._job_service.claim_queued_jobs(limit=limit)
         for job in jobs:
@@ -63,6 +64,7 @@ class SubmitWorker:
         return len(jobs)
 
     async def _record_result(self, compat_job_id: str, result: SbatchResult) -> None:
+        """把 sbatch 的成功、失败或不确定超时落回本地作业状态。"""
         self._increment("sbatch_attempts_total")
         if result.status == SbatchStatus.SUCCESS and result.slurm_job_id is not None:
             self._increment("sbatch_success_total")
@@ -102,6 +104,7 @@ class SubmitWorker:
 
 @asynccontextmanager
 async def script_spool(compat_job_id: str, script: str, spool_dir: Path):
+    """把提交脚本临时落盘给 sbatch 使用，并在退出上下文时删除。"""
     spool_dir.mkdir(parents=True, exist_ok=True)
     script_path = spool_dir / f"{compat_job_id}.sh"
     script_path.write_text(script)

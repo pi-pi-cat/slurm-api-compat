@@ -50,10 +50,10 @@ Parse only stdout. Treat non-zero exit as definite submit failure unless timeout
 Recommended additional option:
 
 ```bash
---comment=<compat_job_id>
+--comment=compat:<compat_job_id>
 ```
 
-Only include `--comment` if the target Slurm version and policy allow it.
+The `compat:` prefix makes callback parsing explicit and avoids confusing a user-supplied comment with a compat identity. Only include `--comment` if the target Slurm version and policy allow it.
 
 Rules:
 
@@ -168,10 +168,20 @@ sbatch success:
   slurm-api-compat -> JMS: compat_job_id bound to slurm_job_id
 
 job starts/ends:
-  prolog/epilog -> JMS: runtime or terminal event
+  prolog/epilog -> JMS: runtime or terminal event using job_id=compat_job_id
 
 miss/recovery:
   slurm-api-compat reconciler -> scontrol/sacct -> update local mapping or expose stale state
+```
+
+Recommended Prolog/Epilog parsing:
+
+```bash
+comment="${SLURM_JOB_COMMENT:-}"
+case "$comment" in
+  compat:*) job_id="${comment#compat:}" ;;
+  *) job_id="${SLURM_JOB_ID:-$SLURM_JOBID}" ;;
+esac
 ```
 
 ## Security

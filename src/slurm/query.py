@@ -45,6 +45,7 @@ class ScontrolAdapter:
         self._timeout_seconds = timeout_seconds
 
     async def query(self, job_id: str) -> QueryResult:
+        """用 scontrol 查询 Slurm 当前视图，适合正在排队或运行的作业。"""
         argv = [SlurmCommand.SCONTROL.value, "-o", "show", "job", job_id]
         result = await self._runner.run(argv, self._timeout_seconds)
         if result.timed_out:
@@ -62,6 +63,7 @@ class SacctAdapter:
         self._runner = runner
         self._timeout_seconds = timeout_seconds
 
+    # 用 sacct 查询记账历史，作为 scontrol 找不到作业后的补充来源。
     async def query(self, job_id: str) -> QueryResult:
         result = await self._runner.run(
             [
@@ -85,6 +87,7 @@ class SacctAdapter:
 
 
 def parse_scontrol_o_output(output: str) -> SlurmJobSnapshot | None:
+    """解析 scontrol -o show job 的 key=value 文本输出。"""
     fields: dict[str, str] = {}
     for token in output.strip().split():
         key, separator, value = token.partition("=")
@@ -105,6 +108,7 @@ def parse_scontrol_o_output(output: str) -> SlurmJobSnapshot | None:
 
 
 def parse_sacct_output(output: str, job_id: str) -> SlurmJobSnapshot | None:
+    """解析 sacct -P 输出，只返回顶层 job_id 对应的作业行。"""
     for line in output.splitlines():
         parts = line.split("|")
         if len(parts) < 7:

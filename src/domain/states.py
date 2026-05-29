@@ -28,6 +28,7 @@ class CancelTransition:
 
 
 def apply_cancel_transition(state: JobState | str, cancel_requested: bool) -> CancelTransition:
+    """根据当前状态计算取消请求的幂等状态迁移。"""
     current = JobState(state)
     match current:
         case JobState.SUBMIT_QUEUED:

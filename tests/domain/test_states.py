@@ -12,7 +12,18 @@ from domain.states import (
     [
         (JobState.SUBMIT_QUEUED, False, CancelTransition(JobState.CANCELLED, True, True)),
         (JobState.SUBMITTING, False, CancelTransition(JobState.SUBMITTING, True, True)),
+        (JobState.SUBMITTING, True, CancelTransition(JobState.SUBMITTING, True, False)),
         (JobState.SUBMITTED, False, CancelTransition(JobState.CANCEL_REQUESTED, True, True)),
+        (
+            JobState.CANCEL_REQUESTED,
+            False,
+            CancelTransition(JobState.CANCEL_REQUESTED, True, True),
+        ),
+        (
+            JobState.CANCEL_REQUESTED,
+            True,
+            CancelTransition(JobState.CANCEL_REQUESTED, True, False),
+        ),
         (JobState.CANCELLED, True, CancelTransition(JobState.CANCELLED, True, False)),
         (
             JobState.FAILED_TO_SUBMIT,

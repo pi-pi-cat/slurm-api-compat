@@ -60,6 +60,7 @@ class JobRepository:
             return result.scalar_one_or_none()
 
     async def claim_queued_jobs(self, limit: int) -> list[Job]:
+        """领取一批待提交作业，并在同一事务中改成 SUBMITTING。"""
         async with self._claim_lock:
             async with self._sessionmaker() as session:
                 async with session.begin():
@@ -120,6 +121,7 @@ class JobRepository:
             return job
 
     async def cancel_job(self, job_id: str) -> Job | None:
+        """按 compat ID 或 Slurm ID 执行幂等取消状态迁移。"""
         async with self._sessionmaker() as session:
             job = await session.get(Job, job_id)
             if job is None:

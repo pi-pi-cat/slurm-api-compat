@@ -17,10 +17,12 @@ class Reconciler:
         self._cancel_worker = cancel_worker
 
     async def mark_stale_submitting_unknown(self) -> int:
+        """把 worker 中断后长时间停在 SUBMITTING 的作业标为 SUBMIT_UNKNOWN。"""
         older_than = utc_now() - timedelta(seconds=self._submit_unknown_after_seconds)
         return await self._job_service.mark_stale_submitting_unknown(older_than)
 
     async def retry_cancel_requested(self, limit: int) -> int:
+        """复用取消 worker 重试仍处于 CANCEL_REQUESTED 的作业。"""
         if self._cancel_worker is None:
             return 0
         return await self._cancel_worker.run_once(limit=limit)

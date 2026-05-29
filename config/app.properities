@@ -1,0 +1,15 @@
+# slurm-api-compat runtime configuration.
+# Empty values use the application defaults.
+
+# Required for API, worker, and migrations.
+database_url=
+
+# Local smoke tests only. Keep false in production and use Alembic migrations.
+auto_create_schema=false
+
+# Empty submit_qps means no local worker-side submit delay.
+submit_qps=
+
+worker_poll_interval_seconds=1.0
+command_timeout_seconds=30.0
+script_spool_dir=

@@ -35,3 +35,9 @@ class QueryResponse(BaseModel):
     source: str
     stale: bool
     last_error: str | None = None
+
+
+class BindingResponse(BaseModel):
+    compat_job_id: str
+    slurm_job_id: str
+    bound: bool
